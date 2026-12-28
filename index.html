@@ -499,12 +499,39 @@
       overflow: hidden;
       background: var(--surface-2);
       position: relative;
-      height: 224px;
-      min-height: 224px;
+      height: 268px;
+      min-height: 268px;
       cursor: crosshair;
     }
     .map-box svg { display: block; width: 100%; height: 100%; }
-    .real-map-canvas { width: 100%; height: 100%; min-height: 224px; cursor: pointer; }
+    .real-map-canvas { width: 100%; height: 100%; min-height: 268px; cursor: pointer; }
+    .map-layers-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; margin-top: 6px; padding: 6px 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .map-chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .map-chip-label { font-size: 11px; color: var(--text-subtle); font-weight: 600; margin-right: 2px; }
+    .map-chip {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--transition), color var(--transition), border-color var(--transition);
+    }
+    .map-chip:hover { color: var(--text); border-color: var(--accent-border); }
+    .map-chip.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
     .place-ac-wrap { position: relative; }
     .place-ac-list {
       position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 60;
@@ -2004,6 +2031,15 @@
           clearTimeBtn: 'ล้างเวลา',
           mapPinHintLive: 'คลิกบนแผนที่ Google Maps เพื่อปักหมุดพิกัด Lat / Lng',
           mapSetupBtn: 'ตั้งค่า Google Maps API Key',
+          mapTypesLabel: 'ประเภท:',
+          mapTypeRoadmap: 'แผนที่',
+          mapTypeSatellite: 'ดาวเทียม',
+          mapTypeHybrid: 'ผสม',
+          mapTypeTerrain: 'ภูมิประเทศ',
+          mapDetailsLabel: 'รายละเอียด:',
+          mapLayerTraffic: 'การจราจร',
+          mapLayerTransit: 'ขนส่งสาธารณะ',
+          mapLayerBicycling: 'ทางจักรยาน',
           mapPlaceLoading: 'กำลังค้นหาสถานที่จาก Google Maps...',
           mapPlaceNoResult: 'ไม่พบสถานที่ที่ตรงกัน',
           mapsApiKeyLabel: 'Google Maps API Key (เก็บในเครื่องเท่านั้น ไม่ซิงค์ขึ้น Drive / ไม่ลง Log)',
@@ -2167,6 +2203,15 @@
           clearTimeBtn: 'Clear time',
           mapPinHintLive: 'Click on Google Maps to drop a Lat / Lng pin',
           mapSetupBtn: 'Configure Google Maps API Key',
+          mapTypesLabel: 'Type:',
+          mapTypeRoadmap: 'Map',
+          mapTypeSatellite: 'Satellite',
+          mapTypeHybrid: 'Hybrid',
+          mapTypeTerrain: 'Terrain',
+          mapDetailsLabel: 'Details:',
+          mapLayerTraffic: 'Traffic',
+          mapLayerTransit: 'Transit',
+          mapLayerBicycling: 'Biking',
           mapPlaceLoading: 'Searching Google Maps...',
           mapPlaceNoResult: 'No matching places found',
           mapsApiKeyLabel: 'Google Maps API Key (stored locally only, never synced or logged)',
@@ -2191,6 +2236,8 @@
         timezone: 'Asia/Bangkok',
         geminiApiKey: '',
         googleMapsApiKey: '',
+        mapTypeId: 'roadmap',
+        mapLayers: { traffic: false, transit: false, bicycling: false },
         googleClientId: '',
         driveAutoSync: true,
         drivePersistMode: 'disconnect_manual',
@@ -2930,6 +2977,9 @@
         mapDiv: null,
         map: null,
         marker: null,
+        trafficLayer: null,
+        transitLayer: null,
+        bicyclingLayer: null,
         mapsLib: null,
         markerLib: null,
         placesLib: null,
@@ -2938,6 +2988,69 @@
         latchedQuery: '',
         lastError: ''
       };
+
+      function getSavedMapTypeId() {
+        const val = state && state.settings && state.settings.mapTypeId;
+        return ['roadmap', 'satellite', 'hybrid', 'terrain'].indexOf(val) !== -1 ? val : 'roadmap';
+      }
+
+      function getSavedMapLayers() {
+        const raw = (state && state.settings && state.settings.mapLayers) || {};
+        return {
+          traffic: Boolean(raw.traffic),
+          transit: Boolean(raw.transit),
+          bicycling: Boolean(raw.bicycling)
+        };
+      }
+
+      function syncMapControlButtons() {
+        const curType = getSavedMapTypeId();
+        const layers = getSavedMapLayers();
+        document.querySelectorAll('[data-map-type]').forEach(function (btn) {
+          const active = btn.getAttribute('data-map-type') === curType;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-map-layer]').forEach(function (btn) {
+          const k = btn.getAttribute('data-map-layer');
+          const active = Boolean(layers[k]);
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      }
+
+      function applyMapTypeAndLayers() {
+        syncMapControlButtons();
+        if (!gmpState.map) return;
+        const typeId = getSavedMapTypeId();
+        if (gmpState.map.getMapTypeId() !== typeId) {
+          gmpState.map.setMapTypeId(typeId);
+        }
+        const layers = getSavedMapLayers();
+        const mapsNs = (window.google && window.google.maps) || gmpState.mapsLib;
+        if (!mapsNs) return;
+
+        if (layers.traffic) {
+          if (!gmpState.trafficLayer && mapsNs.TrafficLayer) gmpState.trafficLayer = new mapsNs.TrafficLayer();
+          if (gmpState.trafficLayer) gmpState.trafficLayer.setMap(gmpState.map);
+        } else if (gmpState.trafficLayer) {
+          gmpState.trafficLayer.setMap(null);
+        }
+
+        if (layers.transit) {
+          if (!gmpState.transitLayer && mapsNs.TransitLayer) gmpState.transitLayer = new mapsNs.TransitLayer();
+          if (gmpState.transitLayer) gmpState.transitLayer.setMap(gmpState.map);
+        } else if (gmpState.transitLayer) {
+          gmpState.transitLayer.setMap(null);
+        }
+
+        if (layers.bicycling) {
+          if (!gmpState.bicyclingLayer && mapsNs.BicyclingLayer) gmpState.bicyclingLayer = new mapsNs.BicyclingLayer();
+          if (gmpState.bicyclingLayer) gmpState.bicyclingLayer.setMap(gmpState.map);
+        } else if (gmpState.bicyclingLayer) {
+          gmpState.bicyclingLayer.setMap(null);
+        }
+      }
 
       function getActiveMapsKey() {
         return C.resolveMapsApiKey(state && state.settings && state.settings.googleMapsApiKey, window.__FINTRACK_VITE_MAPS_KEY__);
@@ -3048,14 +3161,32 @@
           ? { lat: Number(txForm.lat), lng: Number(txForm.lng) }
           : { lat: 13.7462, lng: 100.5347 };
         if (!gmpState.map) {
+          const mapsNs = (window.google && window.google.maps) || {};
+          const mapTypeIds = ['roadmap', 'satellite', 'hybrid', 'terrain'];
+          const initTypeId = getSavedMapTypeId();
           gmpState.map = new gmpState.mapsLib.Map(gmpState.mapDiv, {
             center: defaultCenter,
             zoom: txForm.lat != null ? 16 : 12,
             mapId: 'DEMO_MAP_ID',
+            mapTypeId: initTypeId,
             internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
-            mapTypeControl: false,
-            streetViewControl: false,
+            mapTypeControl: true,
+            mapTypeControlOptions: {
+              style: mapsNs.MapTypeControlStyle ? mapsNs.MapTypeControlStyle.DROPDOWN_MENU : 2,
+              position: mapsNs.ControlPosition ? mapsNs.ControlPosition.TOP_LEFT : 1,
+              mapTypeIds: mapTypeIds
+            },
+            zoomControl: true,
+            streetViewControl: true,
             fullscreenControl: true
+          });
+          gmpState.map.addListener('maptypeid_changed', function () {
+            const nextId = gmpState.map.getMapTypeId();
+            if (mapTypeIds.indexOf(nextId) !== -1 && state.settings.mapTypeId !== nextId) {
+              state.settings.mapTypeId = nextId;
+              syncMapControlButtons();
+              persist();
+            }
           });
           gmpState.map.addListener('click', function (ev) {
             if (!isAdmin() || !ev || !ev.latLng) return;
@@ -3071,6 +3202,9 @@
             if (readEl) readEl.textContent = 'Lat: ' + lat + ', Lng: ' + lng;
           });
         }
+        applyMapTypeAndLayers();
+        const barEl = document.getElementById('mapLayersBar');
+        if (barEl) barEl.classList.remove('hidden');
         syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
         const hintEl = document.getElementById('mapCaptionHint');
         if (hintEl) hintEl.textContent = t('mapPinHintLive');
@@ -3345,6 +3479,21 @@
                   '<div class="map-box" id="simMapBox">' + renderSimulatedMapSvg(txForm.lat, txForm.lng) +
                     (!getActiveMapsKey() ? '<button type="button" class="map-fallback-note" id="btnOpenMapsKeySetting">' + C.escapeHtml(t('mapSetupBtn')) + '</button>' : '') +
                   '</div>' +
+                  '<div id="mapLayersBar" class="map-layers-bar' + (!getActiveMapsKey() ? ' hidden' : '') + '">' +
+                    '<div class="map-chip-group">' +
+                      '<span class="map-chip-label">' + C.escapeHtml(t('mapTypesLabel')) + '</span>' +
+                      '<button type="button" class="map-chip" data-map-type="roadmap">' + C.escapeHtml(t('mapTypeRoadmap')) + '</button>' +
+                      '<button type="button" class="map-chip" data-map-type="satellite">' + C.escapeHtml(t('mapTypeSatellite')) + '</button>' +
+                      '<button type="button" class="map-chip" data-map-type="hybrid">' + C.escapeHtml(t('mapTypeHybrid')) + '</button>' +
+                      '<button type="button" class="map-chip" data-map-type="terrain">' + C.escapeHtml(t('mapTypeTerrain')) + '</button>' +
+                    '</div>' +
+                    '<div class="map-chip-group">' +
+                      '<span class="map-chip-label">' + C.escapeHtml(t('mapDetailsLabel')) + '</span>' +
+                      '<button type="button" class="map-chip" data-map-layer="traffic">' + C.escapeHtml(t('mapLayerTraffic')) + '</button>' +
+                      '<button type="button" class="map-chip" data-map-layer="transit">' + C.escapeHtml(t('mapLayerTransit')) + '</button>' +
+                      '<button type="button" class="map-chip" data-map-layer="bicycling">' + C.escapeHtml(t('mapLayerBicycling')) + '</button>' +
+                    '</div>' +
+                  '</div>' +
                   '<div class="map-caption"><span id="mapCaptionHint">' + C.escapeHtml(getActiveMapsKey() ? t('mapPinHintLive') : t('mapHint')) + '</span></div>' +
                 '</div>' +
               '</div>' +
@@ -3556,6 +3705,24 @@
         };
 
         const mapBox = document.getElementById('simMapBox');
+        syncMapControlButtons();
+        sec.querySelectorAll('[data-map-type]').forEach(function (btn) {
+          btn.onclick = function () {
+            state.settings.mapTypeId = btn.getAttribute('data-map-type') || 'roadmap';
+            applyMapTypeAndLayers();
+            persist();
+          };
+        });
+        sec.querySelectorAll('[data-map-layer]').forEach(function (btn) {
+          btn.onclick = function () {
+            const k = btn.getAttribute('data-map-layer');
+            const layers = getSavedMapLayers();
+            layers[k] = !layers[k];
+            state.settings.mapLayers = layers;
+            applyMapTypeAndLayers();
+            persist();
+          };
+        });
         if (getActiveMapsKey()) {
           mountMapInTransactions();
         } else if (mapBox && isAdmin()) {
