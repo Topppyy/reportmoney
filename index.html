@@ -879,11 +879,93 @@
       }
       .print-header h2 { margin: 0 0 4px; font-size: 16pt; }
       .print-header p { margin: 0; font-size: 9.5pt; color: #444; }
-      .amt-income { color: #065f46 !important; }
-      .amt-expense { color: #9f1239 !important; }
+      .amt-income { color: var(--income) !important; }
+      .amt-expense { color: var(--expense) !important; }
+      .export-preview-table thead th {
+        background: var(--export-hdr-bg, #e2e8f0) !important;
+        color: var(--export-hdr-text, #0f172a) !important;
+        border-color: var(--export-border, #cbd5e1) !important;
+      }
+      .export-preview-table td { border-color: var(--export-border, #e2e8f0) !important; }
       #loginView { display: none !important; }
       .tab-panel { display: none !important; }
       .tab-panel.print-active { display: block !important; }
+    }
+
+    /* Custom Theme Studio, Badges & Presets */
+    .panel-title, .modal-head h3, .kpi-label { color: var(--heading-color, inherit); }
+    #btnLoginSubmit.custom-btn-active {
+      background: var(--btn-login-bg) !important;
+      border-color: var(--btn-login-bg) !important;
+      color: var(--btn-login-text, #fff) !important;
+    }
+    #btnLogout.custom-btn-active {
+      background: var(--btn-logout-bg) !important;
+      border-color: var(--btn-logout-bg) !important;
+      color: var(--btn-logout-text, #fff) !important;
+    }
+    #btnSaveSettings.custom-btn-active {
+      background: var(--btn-save-bg) !important;
+      border-color: var(--btn-save-bg) !important;
+      color: var(--btn-save-text, #fff) !important;
+    }
+    .export-preview-table thead th {
+      background: var(--export-hdr-bg, var(--surface-2));
+      color: var(--export-hdr-text, var(--text));
+      border-bottom: 2px solid var(--export-accent, var(--border-strong));
+    }
+    .export-preview-table td, .export-preview-table th {
+      border-color: var(--export-border, var(--border));
+    }
+    .map-preset-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .preset-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-2); padding: 10px; text-align: left; cursor: pointer;
+      transition: border-color var(--transition), transform var(--transition);
+    }
+    .preset-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .preset-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
+    .preset-swatches { display: flex; gap: 4px; margin-bottom: 6px; }
+    .preset-swatches span { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(15,23,42,0.12); display: inline-block; }
+    .preset-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .preset-desc { font-size: 11px; color: var(--text-subtle); margin-top: 2px; }
+    .color-group-box {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-2); padding: 12px; margin-bottom: 12px;
+    }
+    .color-group-title { font-size: 12.5px; font-weight: 700; color: var(--text); margin: 0 0 12px; line-height: 1.5; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .color-studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); column-gap: 12px; row-gap: 14px; }
+    .color-field { display: flex; flex-direction: column; gap: 6px; }
+    .color-field label { font-size: 12px; color: var(--text-muted); font-weight: 500; line-height: 1.55; margin: 0; padding: 1px 0; }
+    .color-input-row { display: flex; align-items: center; gap: 6px; }
+    .color-picker-native {
+      width: 34px; height: 34px; padding: 2px; border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; flex-shrink: 0;
+    }
+    .color-text-in { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 6px 8px; height: 34px; }
+    .contrast-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    }
+    .contrast-pill.ok { background: var(--income-bg); color: var(--income); border: 1px solid var(--income-border); }
+    .contrast-pill.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge-colored {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .weekday-preview-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .audit-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+    .bulk-field-row {
+      display: grid; grid-template-columns: 165px 1fr; gap: 10px; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border);
+    }
+    .bulk-field-row:last-child { border-bottom: 0; }
+    .bulk-field-row label.chk-lbl { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px; color: var(--text); cursor: pointer; }
+    @media (max-width: 640px) {
+      .bulk-field-row { grid-template-columns: 1fr; gap: 6px; }
+      .color-studio-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -1298,6 +1380,204 @@
         return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
       }
 
+      const TH_DAYS_FULL = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+      const TH_DAYS_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+      const TH_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+      const TH_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const EN_DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const EN_DAYS_SHORT = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
+      const EN_MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      function parseDateParts(dateStr) {
+        if (!dateStr) return null;
+        const m = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!m) return null;
+        const y = Number(m[1]), mo = Number(m[2]), da = Number(m[3]);
+        if (!isFinite(y) || !isFinite(mo) || !isFinite(da) || mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+        const d = new Date(y, mo - 1, da);
+        if (isNaN(d.getTime())) return null;
+        return { y: y, mo: mo, da: da, dow: d.getDay() };
+      }
+
+      function getWeekdayIndex(input, timeZone) {
+        if (!input) return -1;
+        if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
+          const p = parseDateParts(input.trim());
+          return p ? p.dow : -1;
+        }
+        const d = (input instanceof Date) ? input : new Date(input);
+        if (isNaN(d.getTime())) return -1;
+        if (timeZone) {
+          try {
+            const wd = new Intl.DateTimeFormat('en-US', { timeZone: timeZone, weekday: 'short' }).format(d);
+            const idx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd.slice(0, 3));
+            if (idx !== -1) return idx;
+          } catch (_) {}
+        }
+        return d.getDay();
+      }
+
+      function formatDateWithPattern(dateStr, pattern, lang) {
+        if (!dateStr) return '-';
+        const pat = pattern || 'default';
+        if (pat === 'default') return formatDateOnly(dateStr, lang);
+        const p = parseDateParts(dateStr);
+        if (!p) return String(dateStr);
+        const be = p.y + 543;
+        const be2 = String(be).slice(-2);
+        const mm = String(p.mo).padStart(2, '0');
+        const dd = String(p.da).padStart(2, '0');
+        if (pat === 'th_full') return 'วัน' + TH_DAYS_FULL[p.dow] + 'ที่ ' + p.da + ' ' + TH_MONTHS_FULL[p.mo - 1] + ' พ.ศ. ' + be;
+        if (pat === 'th_medium') return p.da + ' ' + TH_MONTHS_SHORT[p.mo - 1] + ' ' + be;
+        if (pat === 'th_short') return TH_DAYS_SHORT[p.dow] + ' ' + p.da + '/' + p.mo + '/' + be2;
+        if (pat === 'th_slash') return dd + '/' + mm + '/' + be;
+        if (pat === 'us_full') return EN_DAYS_FULL[p.dow] + ', ' + EN_MONTHS_FULL[p.mo - 1] + ' ' + p.da + ', ' + p.y;
+        if (pat === 'us_medium') return EN_MONTHS_SHORT[p.mo - 1] + ' ' + p.da + ', ' + p.y;
+        if (pat === 'us_short') return EN_DAYS_SHORT[p.dow] + ' ' + p.mo + '/' + p.da + '/' + p.y;
+        if (pat === 'us_dmy') return EN_DAYS_SHORT[p.dow] + ' ' + p.da + '/' + p.mo + '/' + p.y;
+        if (pat === 'iso') return p.y + '-' + mm + '-' + dd;
+        return formatDateOnly(dateStr, lang);
+      }
+
+      function formatTimeWithMode(timeStr, timeFormat) {
+        const mode = timeFormat || '24h';
+        if (mode === 'none') return '';
+        if (!timeStr) return '--:--';
+        const m = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
+        if (!m) return String(timeStr);
+        const hh = Number(m[1]), mm = m[2];
+        if (!isFinite(hh)) return String(timeStr);
+        if (mode === '12h') {
+          const ap = hh >= 12 ? 'PM' : 'AM';
+          const h12 = hh % 12 === 0 ? 12 : hh % 12;
+          return h12 + ':' + mm + ' ' + ap;
+        }
+        return String(hh).padStart(2, '0') + ':' + mm;
+      }
+
+      function formatDateTimeWithPattern(input, datePattern, timeFormat, lang, timeZone) {
+        if (!input) return '-';
+        const pat = datePattern || 'default';
+        const tMode = timeFormat || '24h';
+        if (pat === 'default' && tMode === '24h') return formatDateTime(input, lang, timeZone);
+        const d = (input instanceof Date) ? input : new Date(input);
+        if (isNaN(d.getTime())) return String(input);
+        let ymd = '';
+        let hhmm = '';
+        try {
+          const opts = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false };
+          if (timeZone) opts.timeZone = timeZone;
+          const parts = new Intl.DateTimeFormat('en-CA', opts).formatToParts(d);
+          const map = {};
+          parts.forEach(function (pt) { map[pt.type] = pt.value; });
+          const hh = map.hour === '24' ? '00' : (map.hour || '00');
+          ymd = (map.year || d.getFullYear()) + '-' + (map.month || '01') + '-' + (map.day || '01');
+          hhmm = hh + ':' + (map.minute || '00');
+        } catch (_) {
+          ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+          hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        }
+        const dateOut = formatDateWithPattern(ymd, pat, lang);
+        const timeOut = formatTimeWithMode(hhmm, tMode);
+        return timeOut ? (dateOut + ' ' + timeOut) : dateOut;
+      }
+
+      function parseColorInput(raw) {
+        if (raw == null) return null;
+        const s = String(raw).trim();
+        if (!s) return null;
+        // Hex: #0008FF, #08f, 0008ff
+        const hm = s.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+        if (hm) {
+          let h = hm[1].toUpperCase();
+          if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+          return '#' + h;
+        }
+        // RGB: "0, 8, 255" or "rgb(0, 8, 255)"
+        const rm = s.match(/^(?:rgba?\s*\(\s*)?(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*[0-9.]+)?\s*\)?$/i);
+        if (rm) {
+          const r = Number(rm[1]), g = Number(rm[2]), b = Number(rm[3]);
+          if (r > 255 || g > 255 || b > 255) return null;
+          return '#' + [r, g, b].map(function (v) { return v.toString(16).padStart(2, '0').toUpperCase(); }).join('');
+        }
+        return null;
+      }
+
+      function hexToRgbString(hex) {
+        const norm = parseColorInput(hex);
+        if (!norm) return '';
+        const r = parseInt(norm.slice(1, 3), 16);
+        const g = parseInt(norm.slice(3, 5), 16);
+        const b = parseInt(norm.slice(5, 7), 16);
+        return r + ', ' + g + ', ' + b;
+      }
+
+      function relLuminance(hex) {
+        const norm = parseColorInput(hex);
+        if (!norm) return 0;
+        const ch = [1, 3, 5].map(function (i) {
+          const c = parseInt(norm.slice(i, i + 2), 16) / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+      }
+
+      function getContrastRatio(hex1, hex2) {
+        const l1 = relLuminance(hex1);
+        const l2 = relLuminance(hex2);
+        const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+      }
+
+      function pickReadableText(bgHex) {
+        const norm = parseColorInput(bgHex);
+        if (!norm) return '#FFFFFF';
+        return getContrastRatio(norm, '#FFFFFF') >= getContrastRatio(norm, '#0F172A') ? '#FFFFFF' : '#0F172A';
+      }
+
+      function classifyAuditAction(action) {
+        const a = String(action || '').toUpperCase();
+        if (a.indexOf('AUTH_') === 0 || a.indexOf('PASSWORD_') === 0) return 'auth';
+        if (a.indexOf('TX_') === 0 || a.indexOf('EXPORT_') === 0) return 'data';
+        if (a.indexOf('USER_') === 0 || a.indexOf('SETTINGS_') === 0) return 'admin';
+        return 'system';
+      }
+
+      function applyBulkEditToTransactions(txs, ids, patch) {
+        const idSet = new Set(Array.isArray(ids) ? ids : []);
+        const p = patch || {};
+        const beforeList = [];
+        const afterList = [];
+        let updatedCount = 0;
+        (txs || []).forEach(function (tx) {
+          if (!tx || tx.deleted || !idSet.has(tx.id)) return;
+          const prev = {
+            id: tx.id, date: tx.date, time: tx.time || '', type: tx.type,
+            category: tx.category, details: tx.details || '',
+            place: (tx.location && tx.location.place) || ''
+          };
+          if (p.date !== undefined) tx.date = String(p.date || '').slice(0, 10) || tx.date;
+          if (p.time !== undefined) tx.time = String(p.time || '');
+          if (p.type === 'income' || p.type === 'expense') tx.type = p.type;
+          if (p.category !== undefined && String(p.category).trim()) tx.category = String(p.category).trim();
+          if (p.details !== undefined) tx.details = String(p.details);
+          if (p.place !== undefined) {
+            const loc = tx.location && typeof tx.location === 'object' ? Object.assign({}, tx.location) : { place: '', lat: null, lng: null };
+            loc.place = String(p.place).trim();
+            tx.location = (loc.place || loc.lat != null || loc.lng != null) ? loc : null;
+          }
+          beforeList.push(prev);
+          afterList.push({
+            id: tx.id, date: tx.date, time: tx.time || '', type: tx.type,
+            category: tx.category, details: tx.details || '',
+            place: (tx.location && tx.location.place) || ''
+          });
+          updatedCount++;
+        });
+        return { updatedCount: updatedCount, beforeList: beforeList, afterList: afterList };
+      }
+
       function formatDuration(sec) {
         const s = Math.max(0, Math.floor(sec || 0));
         const h = String(Math.floor(s / 3600)).padStart(2, '0');
@@ -1702,12 +1982,20 @@
           .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
       }
 
-      function generateSpreadsheetML(txs, title, visibleCols) {
+      function generateSpreadsheetML(txs, title, visibleCols, styleOpts) {
+        const opts = styleOpts || {};
+        const hdrBg = parseColorInput(opts.headerBg) || '#E2E8F0';
+        const hdrText = parseColorInput(opts.headerText) || pickReadableText(hdrBg);
+        const incColor = parseColorInput(opts.incomeColor) || '#0F766E';
+        const expColor = parseColorInput(opts.expenseColor) || '#BE123C';
+        const datePat = opts.datePattern || 'default';
+        const timeFmt = opts.timeFormat || '24h';
+        const lang = opts.lang || 'th';
         const rows = [];
         const allCols = [
           { key: 'id', header: 'ID', type: 'String', get: function (tx) { return tx.id; } },
-          { key: 'date', header: 'Date', type: 'String', get: function (tx) { return tx.date; } },
-          { key: 'time', header: 'Time', type: 'String', get: function (tx) { return tx.time || ''; } },
+          { key: 'date', header: 'Date', type: 'String', get: function (tx) { return datePat === 'default' ? tx.date : formatDateWithPattern(tx.date, datePat, lang); } },
+          { key: 'time', header: 'Time', type: 'String', get: function (tx) { return tx.time ? formatTimeWithMode(tx.time, timeFmt) : ''; } },
           { key: 'type', header: 'Type', type: 'String', get: function (tx) { return tx.type; } },
           { key: 'category', header: 'Category', type: 'String', get: function (tx) { return tx.category; } },
           { key: 'title', header: 'Title', type: 'String', get: function (tx) { return tx.title; } },
@@ -1724,16 +2012,35 @@
           ? allCols.filter(function (c) { return c.key === 'id' || c.key === 'time' || c.key === 'batchId' ? (c.key === 'time' ? activeSet.has('date') : activeSet.has('title')) : activeSet.has(c.key); })
           : allCols;
         const finalCols = cols.length ? cols : allCols;
+        if (opts.showTitle) {
+          rows.push('<Row><Cell ss:StyleID="ttl"><Data ss:Type="String">' + xmlEsc(title || 'FinTrack Cloud') + '</Data></Cell></Row>');
+        }
+        if (opts.showGeneratedAt) {
+          rows.push('<Row><Cell><Data ss:Type="String">Generated: ' + xmlEsc(new Date().toISOString()) + '</Data></Cell></Row>');
+        }
         rows.push('<Row>' + finalCols.map(function (c) { return '<Cell ss:StyleID="hdr"><Data ss:Type="String">' + xmlEsc(c.header) + '</Data></Cell>'; }).join('') + '</Row>');
+        let totalInc = 0, totalExp = 0;
         (txs || []).forEach(function (tx) {
+          if (tx.type === 'income') totalInc += Number(tx.amount || 0);
+          else totalExp += Number(tx.amount || 0);
           rows.push('<Row>' + finalCols.map(function (c) {
-            return '<Cell><Data ss:Type="' + c.type + '">' + xmlEsc(c.get(tx)) + '</Data></Cell>';
+            const st = (c.key === 'amount' || c.key === 'type') ? (tx.type === 'income' ? ' ss:StyleID="inc"' : ' ss:StyleID="exp"') : '';
+            return '<Cell' + st + '><Data ss:Type="' + c.type + '">' + xmlEsc(c.get(tx)) + '</Data></Cell>';
           }).join('') + '</Row>');
         });
+        if (opts.showTotals) {
+          rows.push('<Row><Cell ss:StyleID="inc"><Data ss:Type="String">Income Total</Data></Cell><Cell ss:StyleID="inc"><Data ss:Type="Number">' + totalInc.toFixed(2) + '</Data></Cell></Row>');
+          rows.push('<Row><Cell ss:StyleID="exp"><Data ss:Type="String">Expense Total</Data></Cell><Cell ss:StyleID="exp"><Data ss:Type="Number">' + totalExp.toFixed(2) + '</Data></Cell></Row>');
+        }
         return '<?xml version="1.0" encoding="UTF-8"?>\n' +
           '<?mso-application progid="Excel.Sheet"?>\n' +
           '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n' +
-          '<Styles><Style ss:ID="hdr"><Font ss:Bold="1"/><Interior ss:Color="#E2E8F0" ss:Pattern="Solid"/></Style></Styles>\n' +
+          '<Styles>' +
+            '<Style ss:ID="ttl"><Font ss:Bold="1" ss:Size="14"/></Style>' +
+            '<Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="' + hdrText + '"/><Interior ss:Color="' + hdrBg + '" ss:Pattern="Solid"/></Style>' +
+            '<Style ss:ID="inc"><Font ss:Bold="1" ss:Color="' + incColor + '"/></Style>' +
+            '<Style ss:ID="exp"><Font ss:Bold="1" ss:Color="' + expColor + '"/></Style>' +
+          '</Styles>\n' +
           '<Worksheet ss:Name="' + xmlEsc(String(title || 'FinTrack').slice(0, 28)) + '">\n<Table>\n' +
           rows.join('\n') + '\n</Table>\n</Worksheet>\n</Workbook>';
       }
@@ -1871,7 +2178,7 @@
       function clampMapHeight(val) {
         const n = Number(val);
         if (!isFinite(n) || n <= 0) return 268;
-        return Math.max(180, Math.min(620, Math.round(n)));
+        return Math.max(120, Math.min(2400, Math.round(n)));
       }
 
       function normalizeVisibleColumns(raw, allowedKeys) {
@@ -1939,7 +2246,17 @@
         dataUrlToUploadParts: dataUrlToUploadParts,
         clampMapHeight: clampMapHeight,
         normalizeVisibleColumns: normalizeVisibleColumns,
-        summarizeAuditEntry: summarizeAuditEntry
+        summarizeAuditEntry: summarizeAuditEntry,
+        getWeekdayIndex: getWeekdayIndex,
+        formatDateWithPattern: formatDateWithPattern,
+        formatTimeWithMode: formatTimeWithMode,
+        formatDateTimeWithPattern: formatDateTimeWithPattern,
+        parseColorInput: parseColorInput,
+        hexToRgbString: hexToRgbString,
+        getContrastRatio: getContrastRatio,
+        pickReadableText: pickReadableText,
+        classifyAuditAction: classifyAuditAction,
+        applyBulkEditToTransactions: applyBulkEditToTransactions
       };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* @core-end */
@@ -2165,7 +2482,32 @@
           drivePersistRam: 'เก็บเฉพาะใน RAM (ปลอดภัยสูงสุด · ล้างเมื่อรีเฟรช/ออกจากระบบ)',
           driveTokenLeft: 'โทเคนรอบนี้เหลือ ~{min} นาที',
           driveReconnectBtn: 'เชื่อมต่อ Drive ต่อ (คลิกเดียว)',
-          driveStillConnectedLogout: 'ออกจากระบบแอปแล้ว (การซิงค์ Google Drive ยังคงเชื่อมต่ออยู่)'
+          driveStillConnectedLogout: 'ออกจากระบบแอปแล้ว (การซิงค์ Google Drive ยังคงเชื่อมต่ออยู่)',
+          mapHeightHint: 'ลากขอบล่างแผนที่ได้โดยตรง หรือระบุความสูงได้อย่างอิสระ (120–2400 px) / เลือกขนาดแนะนำด้านล่าง',
+          bulkEdit: 'แก้ไขพร้อมกัน',
+          bulkEditTitle: 'แก้ไขหลายรายการพร้อมกัน',
+          bulkEditHint: 'ติ๊กเลือกเฉพาะช่องที่ต้องการแก้ไข ช่องที่ไม่ได้ติ๊กจะคงค่าเดิมของแต่ละรายการไว้',
+          bulkEditClearTime: 'ล้างเวลา (--:--)',
+          bulkEditApply: 'บันทึกการแก้ไขทั้งหมด',
+          bulkEditNoChange: 'กรุณาติ๊กเลือกอย่างน้อย 1 ช่องที่ต้องการแก้ไข',
+          bulkEditDone: 'แก้ไขพร้อมกันสำเร็จ',
+          colorStudioTitle: 'สตูดิโอปรับแต่งโทนสี & ชุดสีแนะนำ',
+          colorStudioDesc: 'คลิกเลือกชุดสีแนะนำที่ตัดกันอ่านง่าย หรือพิมพ์โค้ด Hex (#0008FF) / RGB (0, 8, 255) ได้เองทุกช่อง',
+          colorResetBtn: 'รีเซ็ตสีเป็นค่ามาตรฐาน',
+          colorResetDone: 'รีเซ็ตสีเรียบร้อยแล้ว',
+          dateFormatTitle: 'รูปแบบวันที่ & เวลา และสีตามวันในสัปดาห์',
+          dateFormatDefaultLabel: 'รูปแบบวันที่หลัก (ใช้ทุกหน้า)',
+          timeFormatLabel: 'รูปแบบเวลา',
+          colorizeWeekdaysLabel: 'แสดงสีข้อความวันที่ตามสีประจำวัน (อา. แดง / จ. เหลือง / อ. ชมพู / พ. เขียว / พฤ. ส้ม / ศ. ฟ้า / ส. ม่วง)',
+          exportOptionsTitle: 'รายละเอียดเพิ่มเติมสำหรับการส่งออก / พิมพ์',
+          expShowTitle: 'แสดงชื่อหัวข้อรายงาน',
+          expShowSubtitle: 'แสดงช่วงตัวกรอง/หมายเหตุ',
+          expShowTotals: 'แสดงแถวสรุปยอดรวม (รายรับ / รายจ่าย)',
+          expShowGeneratedAt: 'แสดงวันเวลาที่สร้างรายงาน',
+          auditGroupSystem: 'ระบบ / ซิงค์ Drive / สำรองข้อมูล',
+          auditGroupAuth: 'เข้า–ออกระบบ / รหัสผ่าน',
+          auditGroupData: 'รายการบัญชี / ส่งออกไฟล์',
+          auditGroupAdmin: 'บัญชีผู้ใช้ / ตั้งค่าระบบ'
         },
         en: {
           themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
@@ -2362,14 +2704,138 @@
           drivePersistRam: 'RAM only (strictest · clears on refresh / Sign Out)',
           driveTokenLeft: 'Current token ~{min}m left',
           driveReconnectBtn: 'Reconnect Drive (1 click)',
-          driveStillConnectedLogout: 'Signed out of app (Google Drive connection kept active)'
+          driveStillConnectedLogout: 'Signed out of app (Google Drive connection kept active)',
+          mapHeightHint: 'Drag the bottom edge directly, enter any height (120–2400 px), or pick a recommended size below.',
+          bulkEdit: 'Bulk Edit',
+          bulkEditTitle: 'Bulk Edit Selected Entries',
+          bulkEditHint: 'Check only the fields you want to update. Unchecked fields stay unchanged.',
+          bulkEditClearTime: 'Clear time (--:--)',
+          bulkEditApply: 'Apply changes',
+          bulkEditNoChange: 'Please check at least one field to update.',
+          bulkEditDone: 'Bulk updated',
+          colorStudioTitle: 'Color Studio & Recommended Palettes',
+          colorStudioDesc: 'Choose a harmonious high-contrast preset, or type any Hex (#0008FF) / RGB (0, 8, 255) color code.',
+          colorResetBtn: 'Reset colors',
+          colorResetDone: 'Colors reset to defaults',
+          dateFormatTitle: 'Date & Time Formats and Weekday Colors',
+          dateFormatDefaultLabel: 'Default date format (all tabs)',
+          timeFormatLabel: 'Time format',
+          colorizeWeekdaysLabel: 'Colorize dates by weekday (Sun Red / Mon Yellow / Tue Pink / Wed Green / Thu Orange / Fri Blue / Sat Purple)',
+          exportOptionsTitle: 'Extra Export / Print Options',
+          expShowTitle: 'Show report title',
+          expShowSubtitle: 'Show filter subtitle',
+          expShowTotals: 'Show totals summary row',
+          expShowGeneratedAt: 'Show generated timestamp',
+          auditGroupSystem: 'System / Drive / Backup',
+          auditGroupAuth: 'Auth / Password',
+          auditGroupData: 'Ledger / Export',
+          auditGroupAdmin: 'Users / Settings'
         }
       };
+
+      const DEFAULT_WEEKDAY_COLORS = {
+        0: '#DC2626', // Sun - Red
+        1: '#CA8A04', // Mon - Yellow/Amber (legible)
+        2: '#DB2777', // Tue - Pink
+        3: '#16A34A', // Wed - Green
+        4: '#EA580C', // Thu - Orange
+        5: '#0284C7', // Fri - Blue
+        6: '#7C3AED'  // Sat - Purple
+      };
+
+      const DEFAULT_CUSTOM_COLORS = {
+        accent: '',
+        heading: '',
+        btnLogin: '',
+        btnLogout: '',
+        btnSave: '',
+        pageBgLogin: '',
+        pageBgTransactions: '',
+        pageBgAnalytics: '',
+        pageBgSearch: '',
+        pageBgExport: '',
+        pageBgAudit: '',
+        pageBgUsers: '',
+        pageBgSettings: '',
+        txIncome: '#0F766E',
+        txExpense: '#BE123C',
+        chartIncome: '#0D9488',
+        chartExpense: '#E11D48',
+        chartNet: '#2563EB',
+        chartBar: '#4F46E5',
+        roleAdmin: '#DC2626',
+        roleViewer: '#CA8A04',
+        auditSystem: '#475569',
+        auditAuth: '#2563EB',
+        auditData: '#0D9488',
+        auditAdmin: '#D97706',
+        exportHeaderBg: '#E2E8F0',
+        exportHeaderText: '#0F172A',
+        exportAccent: '#0D9488',
+        exportBorder: '#CBD5E1',
+        weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS)
+      };
+
+      const CURATED_THEMES = [
+        {
+          id: 'crisp_teal', nameTh: 'ฟ้าอมเขียวสะอาดตา', nameEn: 'Crisp Teal',
+          descTh: 'โมเดิร์น อ่านง่าย สบายตา', descEn: 'Clean & balanced',
+          colors: { accent: '#0D9488', heading: '#0F172A', btnLogin: '#0D9488', btnLogout: '#BE123C', btnSave: '#0F766E', txIncome: '#0F766E', txExpense: '#BE123C', chartIncome: '#0D9488', chartExpense: '#E11D48', chartNet: '#2563EB', exportHeaderBg: '#0F766E', exportHeaderText: '#FFFFFF', exportAccent: '#0D9488', exportBorder: '#CBD5E1', pageBgTransactions: '', pageBgAnalytics: '' }
+        },
+        {
+          id: 'royal_cobalt', nameTh: 'น้ำเงินโคบอลต์', nameEn: 'Royal Cobalt',
+          descTh: 'ทางการ คมชัด ระดับองค์กร', descEn: 'Executive & sharp',
+          colors: { accent: '#1D4ED8', heading: '#1E3A8A', btnLogin: '#1D4ED8', btnLogout: '#DC2626', btnSave: '#1E40AF', txIncome: '#15803D', txExpense: '#DC2626', chartIncome: '#16A34A', chartExpense: '#DC2626', chartNet: '#1D4ED8', exportHeaderBg: '#1E3A8A', exportHeaderText: '#FFFFFF', exportAccent: '#2563EB', exportBorder: '#BFDBFE', pageBgTransactions: '#F8FAFF', pageBgAnalytics: '#F5F8FF' }
+        },
+        {
+          id: 'emerald_ledger', nameTh: 'เขียวมรกตการเงิน', nameEn: 'Emerald Ledger',
+          descTh: 'ชัดเจนด้านรายรับ–รายจ่าย', descEn: 'Finance clarity',
+          colors: { accent: '#059669', heading: '#064E3B', btnLogin: '#059669', btnLogout: '#E11D48', btnSave: '#047857', txIncome: '#059669', txExpense: '#DC2626', chartIncome: '#059669', chartExpense: '#DC2626', chartNet: '#0284C7', exportHeaderBg: '#065F46', exportHeaderText: '#FFFFFF', exportAccent: '#10B981', exportBorder: '#A7F3D0', pageBgTransactions: '#F6FCF9', pageBgAnalytics: '#F4FBF8' }
+        },
+        {
+          id: 'sakura_slate', nameTh: 'ซากุระ & สเลท', nameEn: 'Sakura Slate',
+          descTh: 'อบอุ่น ละมุน แต่ตัดกันชัด', descEn: 'Warm & crisp',
+          colors: { accent: '#DB2777', heading: '#831843', btnLogin: '#DB2777', btnLogout: '#9F1239', btnSave: '#BE185D', txIncome: '#0F766E', txExpense: '#DB2777', chartIncome: '#0D9488', chartExpense: '#DB2777', chartNet: '#7C3AED', exportHeaderBg: '#9D174D', exportHeaderText: '#FFFFFF', exportAccent: '#EC4899', exportBorder: '#FBCFE8', pageBgTransactions: '#FFF9FB', pageBgAnalytics: '#FDF6F9' }
+        },
+        {
+          id: 'amber_ink', nameTh: 'อำพัน & หมึกเข้ม', nameEn: 'Amber Ink',
+          descTh: 'หรูหรา โทนอุ่น อ่านสบาย', descEn: 'Editorial warmth',
+          colors: { accent: '#B45309', heading: '#451A03', btnLogin: '#B45309', btnLogout: '#B91C1C', btnSave: '#92400E', txIncome: '#15803D', txExpense: '#B91C1C', chartIncome: '#16A34A', chartExpense: '#DC2626', chartNet: '#B45309', exportHeaderBg: '#78350F', exportHeaderText: '#FFFFFF', exportAccent: '#D97706', exportBorder: '#FDE68A', pageBgTransactions: '#FFFDF7', pageBgAnalytics: '#FFFBF0' }
+        },
+        {
+          id: 'violet_studio', nameTh: 'ม่วงสตูดิโอ', nameEn: 'Violet Studio',
+          descTh: 'ทันสมัย โดดเด่นไม่ฉูดฉาด', descEn: 'Modern studio',
+          colors: { accent: '#6D28D9', heading: '#3B0764', btnLogin: '#6D28D9', btnLogout: '#DC2626', btnSave: '#5B21B6', txIncome: '#059669', txExpense: '#E11D48', chartIncome: '#059669', chartExpense: '#E11D48', chartNet: '#6D28D9', exportHeaderBg: '#4C1D95', exportHeaderText: '#FFFFFF', exportAccent: '#7C3AED', exportBorder: '#DDD6FE', pageBgTransactions: '#FAF8FF', pageBgAnalytics: '#F6F3FF' }
+        }
+      ];
+
+      const DATE_FORMAT_OPTIONS = [
+        { value: 'default', labelTh: 'มาตรฐานตามภาษาแอป', labelEn: 'System / language default' },
+        { value: 'th_full', labelTh: 'ไทยเต็ม (วันอาทิตย์ที่ 3 กันยายน พ.ศ. 2569)', labelEn: 'Thai full (พ.ศ.)' },
+        { value: 'th_medium', labelTh: 'ไทยกลาง (3 ก.ย. 2569)', labelEn: 'Thai medium (3 ก.ย. 2569)' },
+        { value: 'th_short', labelTh: 'ไทยย่อ (อา. 3/9/69)', labelEn: 'Thai short (อา. 3/9/69)' },
+        { value: 'th_slash', labelTh: 'ไทยตัวเลข (03/09/2569)', labelEn: 'Thai numeric (03/09/2569)' },
+        { value: 'us_full', labelTh: 'USA เต็ม (Sunday, September 3, 2026)', labelEn: 'USA full (Sunday, September 3, 2026)' },
+        { value: 'us_medium', labelTh: 'USA กลาง (Sep 3, 2026)', labelEn: 'USA medium (Sep 3, 2026)' },
+        { value: 'us_short', labelTh: 'USA ย่อ (Sun. 9/3/2026)', labelEn: 'USA short (Sun. 9/3/2026)' },
+        { value: 'us_dmy', labelTh: 'สากลย่อ (Sun. 3/9/2026)', labelEn: 'Intl short (Sun. 3/9/2026)' },
+        { value: 'iso', labelTh: 'ISO (2026-09-03)', labelEn: 'ISO (2026-09-03)' }
+      ];
+
+      const MAP_HEIGHT_PRESETS = [
+        { labelTh: 'กะทัดรัด', labelEn: 'Compact', value: 220 },
+        { labelTh: 'มาตรฐาน', labelEn: 'Standard', value: 320 },
+        { labelTh: 'กว้าง', labelEn: 'Tall', value: 480 },
+        { labelTh: 'ใหญ่', labelEn: 'Large', value: 680 },
+        { labelTh: 'เต็มตา', labelEn: 'XL', value: 900 },
+        { labelTh: 'จอยักษ์', labelEn: 'XXL', value: 1200 }
+      ];
 
       const DEFAULT_SETTINGS = {
         appName: 'FinTrack Cloud',
         theme: 'light',
         palette: 'teal',
+        themePreset: 'crisp_teal',
         lang: 'th',
         timezone: 'Asia/Bangkok',
         geminiApiKey: '',
@@ -2379,6 +2845,12 @@
         mapHeight: 268,
         coordClickAction: 'new_tab',
         visibleColumns: {},
+        customColors: Object.assign({}, DEFAULT_CUSTOM_COLORS, { weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS) }),
+        dateFormatDefault: 'default',
+        dateFormats: {},
+        timeFormat: '24h',
+        colorizeWeekdays: true,
+        exportOptions: { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true },
         googleClientId: '',
         driveAutoSync: true,
         drivePersistMode: 'disconnect_manual',
@@ -2680,6 +3152,75 @@
         rBtn.title = state.settings.shortcuts.redo;
       }
 
+      function getCustomColors() {
+        const raw = (state && state.settings && state.settings.customColors) || {};
+        const wd = Object.assign({}, DEFAULT_WEEKDAY_COLORS, raw.weekdays || {});
+        return Object.assign({}, DEFAULT_CUSTOM_COLORS, raw, { weekdays: wd });
+      }
+
+      function getTabDatePattern(tabKey) {
+        const s = (state && state.settings) || {};
+        const map = s.dateFormats || {};
+        if (tabKey && map[tabKey] && map[tabKey] !== 'inherit') return map[tabKey];
+        return s.dateFormatDefault || 'default';
+      }
+
+      function getWeekdayColor(input, useTz) {
+        if (!state || !state.settings || !state.settings.colorizeWeekdays) return '';
+        const idx = C.getWeekdayIndex(input, useTz ? state.settings.timezone : undefined);
+        if (idx < 0 || idx > 6) return '';
+        const wd = getCustomColors().weekdays || DEFAULT_WEEKDAY_COLORS;
+        return C.parseColorInput(wd[idx]) || DEFAULT_WEEKDAY_COLORS[idx] || '';
+      }
+
+      function renderFormattedDateHtml(dateStr, tabKey) {
+        const pat = getTabDatePattern(tabKey);
+        const text = C.formatDateWithPattern(dateStr, pat, state.settings.lang);
+        const col = getWeekdayColor(dateStr, false);
+        return col
+          ? '<span style="color:' + col + ';font-weight:600;">' + C.escapeHtml(text) + '</span>'
+          : C.escapeHtml(text);
+      }
+
+      function renderFormattedDateTimeHtml(isoStr, tabKey) {
+        const pat = getTabDatePattern(tabKey);
+        const tf = (state.settings && state.settings.timeFormat) || '24h';
+        const text = C.formatDateTimeWithPattern(isoStr, pat, tf, state.settings.lang, state.settings.timezone);
+        const col = getWeekdayColor(isoStr, true);
+        return col
+          ? '<span style="color:' + col + ';font-weight:600;">' + C.escapeHtml(text) + '</span>'
+          : C.escapeHtml(text);
+      }
+
+      function renderTypeBadge(type) {
+        const cc = getCustomColors();
+        const isInc = type === 'income';
+        const color = C.parseColorInput(isInc ? cc.txIncome : cc.txExpense) || (isInc ? '#0F766E' : '#BE123C');
+        const label = isInc ? t('income') : t('expense');
+        return '<span class="badge-colored" style="color:' + color + ';border-color:' + color + '40;background:' + color + '14;">' + C.escapeHtml(label) + '</span>';
+      }
+
+      function renderRoleBadge(role) {
+        const cc = getCustomColors();
+        const isAdm = role === 'admin';
+        const color = C.parseColorInput(isAdm ? cc.roleAdmin : cc.roleViewer) || (isAdm ? '#DC2626' : '#CA8A04');
+        const label = isAdm ? t('roleAdmin') : t('roleViewer');
+        return '<span class="badge-colored" style="color:' + color + ';border-color:' + color + '44;background:' + color + '18;">' + C.escapeHtml(label) + '</span>';
+      }
+
+      function renderAuditActionBadge(action) {
+        const cc = getCustomColors();
+        const grp = C.classifyAuditAction(action);
+        const colorMap = {
+          system: C.parseColorInput(cc.auditSystem) || '#475569',
+          auth: C.parseColorInput(cc.auditAuth) || '#2563EB',
+          data: C.parseColorInput(cc.auditData) || '#0D9488',
+          admin: C.parseColorInput(cc.auditAdmin) || '#D97706'
+        };
+        const c = colorMap[grp] || '#475569';
+        return '<span class="badge-colored" style="color:' + c + ';border-color:' + c + '44;background:' + c + '16;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;">' + C.escapeHtml(action) + '</span>';
+      }
+
       function applyTheme() {
         const s = state.settings;
         const html = document.documentElement;
@@ -2688,6 +3229,67 @@
         const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         const isDark = s.theme === 'dark' || (s.theme === 'system' && prefersDark);
         html.classList.toggle('dark', isDark);
+
+        const cc = getCustomColors();
+        const setVar = function (name, val) {
+          const parsed = C.parseColorInput(val);
+          if (parsed) html.style.setProperty(name, parsed);
+          else html.style.removeProperty(name);
+        };
+        setVar('--accent', cc.accent);
+        setVar('--accent-hover', cc.accent);
+        setVar('--heading-color', cc.heading);
+        setVar('--income', cc.txIncome);
+        setVar('--expense', cc.txExpense);
+        setVar('--export-hdr-bg', cc.exportHeaderBg);
+        setVar('--export-hdr-text', cc.exportHeaderText || C.pickReadableText(cc.exportHeaderBg));
+        setVar('--export-accent', cc.exportAccent);
+        setVar('--export-border', cc.exportBorder);
+
+        const btnCfg = [
+          { id: 'btnLoginSubmit', varBg: '--btn-login-bg', varTx: '--btn-login-text', val: cc.btnLogin },
+          { id: 'btnLogout', varBg: '--btn-logout-bg', varTx: '--btn-logout-text', val: cc.btnLogout },
+          { id: 'btnSaveSettings', varBg: '--btn-save-bg', varTx: '--btn-save-text', val: cc.btnSave }
+        ];
+        btnCfg.forEach(function (b) {
+          const parsed = C.parseColorInput(b.val);
+          if (parsed) {
+            html.style.setProperty(b.varBg, parsed);
+            html.style.setProperty(b.varTx, C.pickReadableText(parsed));
+          } else {
+            html.style.removeProperty(b.varBg);
+            html.style.removeProperty(b.varTx);
+          }
+          const el = document.getElementById(b.id);
+          if (el) el.classList.toggle('custom-btn-active', Boolean(parsed));
+        });
+
+        const loginView = document.getElementById('loginView');
+        if (loginView) loginView.style.background = C.parseColorInput(cc.pageBgLogin) || '';
+        const bgMap = {
+          transactions: cc.pageBgTransactions,
+          analytics: cc.pageBgAnalytics,
+          search: cc.pageBgSearch,
+          export: cc.pageBgExport,
+          audit: cc.pageBgAudit,
+          users: cc.pageBgUsers,
+          settings: cc.pageBgSettings
+        };
+        Object.keys(bgMap).forEach(function (tk) {
+          const sec = document.getElementById('tab-' + tk);
+          if (!sec) return;
+          const col = C.parseColorInput(bgMap[tk]);
+          if (col) {
+            sec.style.background = col;
+            sec.style.padding = '12px';
+            sec.style.borderRadius = 'var(--radius-md)';
+          } else {
+            sec.style.background = '';
+            sec.style.padding = '';
+            sec.style.borderRadius = '';
+          }
+        });
+
         document.title = s.appName || 'FinTrack Cloud';
         const loginBrand = document.getElementById('loginBrandName');
         const topBrand = document.getElementById('topbarBrandName');
@@ -3869,8 +4471,8 @@
               const typeLabel = tx.type === 'income' ? t('income') : t('expense');
               const qStr = (txFilter.itemQuery || '').trim();
               const cells = ['<td class="no-print"><input type="checkbox" class="tx-chk" data-id="' + C.escapeHtml(tx.id) + '"' + checked + (!canEdit ? ' disabled' : '') + ' aria-label="Select ' + C.escapeHtml(tx.title) + '" /></td>'];
-              if (hasTxCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;"><div>' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '</div><div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
-              if (hasTxCol('type')) cells.push('<td style="white-space:nowrap;">' + C.escapeHtml(typeLabel) + '</td>');
+              if (hasTxCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;"><div>' + renderFormattedDateHtml(tx.date, 'transactions') + '</div><div class="meta-line">' + C.escapeHtml(tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '--:--') + '</div></td>');
+              if (hasTxCol('type')) cells.push('<td style="white-space:nowrap;">' + renderTypeBadge(tx.type) + '</td>');
               if (hasTxCol('category')) cells.push('<td>' + (qStr ? highlightSafe(tx.category, qStr) : C.escapeHtml(tx.category)) + '</td>');
               if (hasTxCol('title')) cells.push('<td><div><strong>' + (qStr ? highlightSafe(tx.title, qStr) : C.escapeHtml(tx.title)) + '</strong></div>' + (tx.batchId ? '<div class="meta-line">Batch: ' + C.escapeHtml(tx.batchId) + '</div>' : '') + '</td>');
               if (hasTxCol('details')) cells.push('<td class="details-cell">' + (tx.details ? (qStr ? highlightSafe(tx.details, qStr) : C.escapeHtml(tx.details)) : '<span class="meta-line">—</span>') + '</td>');
@@ -4015,6 +4617,7 @@
               '<div class="row no-print">' +
                 (canEdit && selectedIds.size > 0
                   ? '<span class="meta-line" style="margin:0;">' + C.escapeHtml(t('selected')) + ': ' + selectedIds.size + '</span>' +
+                    '<button type="button" class="btn btn-xs btn-primary" id="btnBulkEdit">' + C.escapeHtml(t('bulkEdit')) + '</button>' +
                     '<button type="button" class="btn btn-xs" id="btnBulkDup">' + C.escapeHtml(t('bulkDup')) + '</button>' +
                     '<button type="button" class="btn btn-xs btn-danger" id="btnBulkDel">' + C.escapeHtml(t('bulkDel')) + '</button>'
                   : '') +
@@ -4242,7 +4845,7 @@
         if (mapBox) {
           mapBox.addEventListener('mouseup', function () {
             const h = Math.round(mapBox.getBoundingClientRect().height);
-            if (isFinite(h) && h >= 180 && h <= 620 && Math.abs(h - C.clampMapHeight(state.settings.mapHeight)) > 12) {
+            if (isFinite(h) && h >= 120 && h <= 2400 && Math.abs(h - C.clampMapHeight(state.settings.mapHeight)) > 12) {
               state.settings.mapHeight = h;
               persist();
             }
@@ -4399,6 +5002,8 @@
           };
         });
 
+        const bulkEdit = document.getElementById('btnBulkEdit');
+        if (bulkEdit) bulkEdit.onclick = function () { openBulkEditModal(Array.from(selectedIds)); };
         const bulkDup = document.getElementById('btnBulkDup');
         if (bulkDup) bulkDup.onclick = function () { openDuplicateModal(Array.from(selectedIds)); };
         const bulkDel = document.getElementById('btnBulkDel');
@@ -4471,6 +5076,82 @@
           if (upd.pageSize !== undefined) txPage.pageSize = upd.pageSize;
           renderTransactionsTab();
         });
+      }
+
+      function openBulkEditModal(ids) {
+        if (!ids || !ids.length) return;
+        const lang = state.settings.lang;
+        const allCats = Array.from(new Set(CATEGORIES.expense.concat(CATEGORIES.income)));
+        const body =
+          '<p class="panel-desc" style="margin-top:0;">' + C.escapeHtml(t('bulkEditHint')) + ' (' + ids.length + ' ' + C.escapeHtml(t('totalItems')) + ')</p>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkDate" /> ' + C.escapeHtml(t('colDate')) + '</label>' +
+            '<input type="date" id="beDate" class="input tabular" value="' + todayISO() + '" />' +
+          '</div>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkTime" /> ' + C.escapeHtml(t('time')) + '</label>' +
+            '<div class="row" style="gap:8px;flex-wrap:wrap;">' +
+              '<input type="time" id="beTime" class="input tabular" style="width:150px;" />' +
+              '<label class="row" style="gap:4px;font-size:12px;"><input type="checkbox" id="beClearTime" /> ' + C.escapeHtml(t('bulkEditClearTime')) + '</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkType" /> ' + C.escapeHtml(t('colType')) + '</label>' +
+            '<select id="beType" class="select"><option value="expense">' + C.escapeHtml(t('expense')) + '</option><option value="income">' + C.escapeHtml(t('income')) + '</option></select>' +
+          '</div>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkCat" /> ' + C.escapeHtml(t('colCategory')) + '</label>' +
+            '<select id="beCat" class="select">' + allCats.map(function (c) { return '<option value="' + C.escapeHtml(c) + '">' + C.escapeHtml(c) + '</option>'; }).join('') + '</select>' +
+          '</div>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkDetails" /> ' + C.escapeHtml(t('colDetails')) + '</label>' +
+            '<input type="text" id="beDetails" class="input" placeholder="' + C.escapeHtml(t('detailsPlaceholder')) + '" />' +
+          '</div>' +
+          '<div class="bulk-field-row">' +
+            '<label class="chk-lbl"><input type="checkbox" id="beChkPlace" /> ' + C.escapeHtml(t('colLoc')) + '</label>' +
+            '<input type="text" id="bePlace" class="input" placeholder="' + C.escapeHtml(t('placePlaceholder')) + '" />' +
+          '</div>';
+        const foot = '<button type="button" class="btn" id="beCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
+          '<button type="button" class="btn btn-primary" id="beConfirm">' + C.escapeHtml(t('bulkEditApply')) + '</button>';
+        openModal(t('bulkEditTitle') + ' (' + ids.length + ')', body, foot);
+        const clearChk = document.getElementById('beClearTime');
+        const timeIn = document.getElementById('beTime');
+        if (clearChk && timeIn) clearChk.onchange = function () { timeIn.disabled = clearChk.checked; if (clearChk.checked) timeIn.value = ''; };
+        const autoCheck = function (inputId, chkId) {
+          const inp = document.getElementById(inputId);
+          const chk = document.getElementById(chkId);
+          if (inp && chk) { inp.addEventListener('input', function () { chk.checked = true; }); inp.addEventListener('change', function () { chk.checked = true; }); }
+        };
+        autoCheck('beDate', 'beChkDate');
+        autoCheck('beTime', 'beChkTime');
+        autoCheck('beClearTime', 'beChkTime');
+        autoCheck('beType', 'beChkType');
+        autoCheck('beCat', 'beChkCat');
+        autoCheck('beDetails', 'beChkDetails');
+        autoCheck('bePlace', 'beChkPlace');
+        document.getElementById('beCancel').onclick = closeModal;
+        document.getElementById('beConfirm').onclick = function () {
+          const patch = {};
+          if (document.getElementById('beChkDate').checked) patch.date = document.getElementById('beDate').value;
+          if (document.getElementById('beChkTime').checked) patch.time = document.getElementById('beClearTime').checked ? '' : document.getElementById('beTime').value;
+          if (document.getElementById('beChkType').checked) patch.type = document.getElementById('beType').value;
+          if (document.getElementById('beChkCat').checked) patch.category = document.getElementById('beCat').value;
+          if (document.getElementById('beChkDetails').checked) patch.details = document.getElementById('beDetails').value;
+          if (document.getElementById('beChkPlace').checked) patch.place = document.getElementById('bePlace').value;
+          if (Object.keys(patch).length === 0) {
+            toast(t('bulkEditNoChange'), 'error');
+            return;
+          }
+          snapshotTxsForUndo();
+          const res = C.applyBulkEditToTransactions(state.transactions, ids, patch);
+          pushAudit('TX_BULK_UPDATE', { ids: ids, count: res.updatedCount, before: res.beforeList.slice(0, 10) }, { patch: patch, count: res.updatedCount, after: res.afterList.slice(0, 10) });
+          selectedIds.clear();
+          persist();
+          updateUndoRedoButtons();
+          closeModal();
+          renderTransactionsTab();
+          toast(t('bulkEditDone') + ' ' + res.updatedCount + ' ' + t('totalItems'), 'success');
+        };
       }
 
       function openDuplicateModal(ids) {
@@ -4657,20 +5338,24 @@
         anPage.page = pInfo.page;
         const maxDaily = Math.max(1, ...data.daily.map(function (d) { return Math.max(d.income, d.expense); }));
 
+        const ccAn = getCustomColors();
+        const chInc = C.parseColorInput(ccAn.chartIncome) || ccAn.txIncome || '#0D9488';
+        const chExp = C.parseColorInput(ccAn.chartExpense) || ccAn.txExpense || '#E11D48';
+        const chNet = C.parseColorInput(ccAn.chartNet) || '#2563EB';
         const dailyHtml = pInfo.slice.length === 0
           ? '<div class="empty-state">' + C.escapeHtml(t('noData')) + '</div>'
           : pInfo.slice.map(function (d) {
               const wi = Math.round((d.income / maxDaily) * 100);
               const we = Math.round((d.expense / maxDaily) * 100);
               return '<div class="daily-bar-row">' +
-                '<div class="tabular" style="font-weight:500;">' + C.escapeHtml(C.formatDateOnly(d.date, lang)) + '</div>' +
+                '<div class="tabular" style="font-weight:500;">' + renderFormattedDateHtml(d.date, 'analytics') + '</div>' +
                 '<div class="daily-bars">' +
-                  '<div class="daily-track" title="' + C.escapeHtml(t('income')) + ': ' + C.formatMoney(d.income, lang) + '"><div class="daily-fill income" style="width:' + wi + '%;"></div></div>' +
-                  '<div class="daily-track" title="' + C.escapeHtml(t('expense')) + ': ' + C.formatMoney(d.expense, lang) + '"><div class="daily-fill expense" style="width:' + we + '%;"></div></div>' +
+                  '<div class="daily-track" title="' + C.escapeHtml(t('income')) + ': ' + C.formatMoney(d.income, lang) + '"><div class="daily-fill" style="width:' + wi + '%;background:' + chInc + ';"></div></div>' +
+                  '<div class="daily-track" title="' + C.escapeHtml(t('expense')) + ': ' + C.formatMoney(d.expense, lang) + '"><div class="daily-fill" style="width:' + we + '%;background:' + chExp + ';"></div></div>' +
                 '</div>' +
                 '<div class="tabular" style="text-align:right;font-size:12px;">' +
-                  '<div class="amt-income">+' + C.formatMoney(d.income, lang) + '</div>' +
-                  '<div class="amt-expense">-' + C.formatMoney(d.expense, lang) + '</div>' +
+                  '<div style="color:' + chInc + ';font-weight:600;">+' + C.formatMoney(d.income, lang) + '</div>' +
+                  '<div style="color:' + chExp + ';font-weight:600;">-' + C.formatMoney(d.expense, lang) + '</div>' +
                 '</div></div>';
             }).join('');
 
@@ -4681,8 +5366,8 @@
           ? '<tr><td colspan="' + anCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : filtered.slice(0, 50).map(function (tx) {
               const cells = [];
-              if (hasAnCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '<div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
-              if (hasAnCol('type')) cells.push('<td>' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</td>');
+              if (hasAnCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'analytics') + '<div class="meta-line">' + C.escapeHtml(tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '--:--') + '</div></td>');
+              if (hasAnCol('type')) cells.push('<td>' + renderTypeBadge(tx.type) + '</td>');
               if (hasAnCol('category')) cells.push('<td>' + (anQuery ? highlightSafe(tx.category, anQuery) : C.escapeHtml(tx.category)) + '</td>');
               if (hasAnCol('title')) cells.push('<td><strong>' + (anQuery ? highlightSafe(tx.title, anQuery) : C.escapeHtml(tx.title)) + '</strong></td>');
               if (hasAnCol('details')) cells.push('<td class="details-cell">' + (tx.details ? (anQuery ? highlightSafe(tx.details, anQuery) : C.escapeHtml(tx.details)) : '<span class="meta-line">—</span>') + '</td>');
@@ -4693,9 +5378,9 @@
 
         sec.innerHTML =
           '<div class="kpi-grid">' +
-            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('income')) + '</div><div class="kpi-value income tabular">+' + C.formatMoney(kpi.income, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('expense')) + '</div><div class="kpi-value expense tabular">-' + C.formatMoney(kpi.expense, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('net')) + '</div><div class="kpi-value tabular" style="color:' + (kpi.net >= 0 ? 'var(--income)' : 'var(--expense)') + '">' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + '</div><div class="kpi-foot tabular">' + kpi.count + ' ' + C.escapeHtml(t('totalItems')) + '</div></div>' +
+            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('income')) + '</div><div class="kpi-value tabular" style="color:' + chInc + ';">+' + C.formatMoney(kpi.income, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
+            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('expense')) + '</div><div class="kpi-value tabular" style="color:' + chExp + ';">-' + C.formatMoney(kpi.expense, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
+            '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('net')) + '</div><div class="kpi-value tabular" style="color:' + (kpi.net >= 0 ? chNet : chExp) + '">' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + '</div><div class="kpi-foot tabular">' + kpi.count + ' ' + C.escapeHtml(t('totalItems')) + '</div></div>' +
           '</div>' +
           renderFilterBar('an', anFilter) +
           '<div class="panel">' +
@@ -4709,9 +5394,9 @@
             '<div class="analytics-grid">' +
               renderDonutSvg(data.totalBreakdown, data.grandTotal, t('totalShare').replace(' (%)', ''), lang) +
               '<div class="prop-grid">' +
-                renderPropCard(t('incomeShare'), data.incomeBreakdown, 'var(--income)', lang) +
-                renderPropCard(t('expenseShare'), data.expenseBreakdown, 'var(--expense)', lang) +
-                renderPropCard(t('totalShare'), data.totalBreakdown, null, lang) +
+                renderPropCard(t('incomeShare'), data.incomeBreakdown, chInc, lang) +
+                renderPropCard(t('expenseShare'), data.expenseBreakdown, chExp, lang) +
+                renderPropCard(t('totalShare'), data.totalBreakdown, C.parseColorInput(ccAn.chartBar) || null, lang) +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -4799,7 +5484,7 @@
               const fnames = atts.map(function (a) { return a.name; }).filter(Boolean).join(', ');
               const cells = [];
               const qRaw = searchState.query.trim();
-              if (hasSCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '<div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
+              if (hasSCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'search') + '<div class="meta-line">' + C.escapeHtml(tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '--:--') + '</div></td>');
               if (hasSCol('title')) cells.push('<td><strong>' + highlightSafe(tx.title, qRaw) + '</strong></td>');
               if (hasSCol('details')) cells.push('<td class="details-cell">' + (tx.details ? highlightSafe(tx.details, qRaw) : '<span class="meta-line">—</span>') + '</td>');
               if (hasSCol('category')) cells.push('<td>' + highlightSafe(tx.category, qRaw) + '</td>');
@@ -4903,20 +5588,35 @@
         const eCols = getVisibleCols('export');
         const hasECol = function (k) { return eCols.indexOf(k) !== -1; };
 
+        const expOpts = state.settings.exportOptions || { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
+        const expKpi = C.computeKpis(sorted);
         const rows = pInfo.slice.length === 0
           ? '<tr><td colspan="' + eCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (tx) {
               const cells = [];
-              if (hasECol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + ' ' + C.escapeHtml(tx.time || '') + '</td>');
+              if (hasECol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'export') + (tx.time ? ' <span class="meta-line">' + C.escapeHtml(C.formatTimeWithMode(tx.time, state.settings.timeFormat)) + '</span>' : '') + '</td>');
               if (hasECol('title')) cells.push('<td>' + C.escapeHtml(tx.title) + '</td>');
               if (hasECol('details')) cells.push('<td class="details-cell">' + C.escapeHtml(tx.details || '—') + '</td>');
               if (hasECol('category')) cells.push('<td>' + C.escapeHtml(tx.category) + '</td>');
-              if (hasECol('type')) cells.push('<td>' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</td>');
+              if (hasECol('type')) cells.push('<td>' + renderTypeBadge(tx.type) + '</td>');
               if (hasECol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, '') + '</td>');
               if (hasECol('attachments')) cells.push('<td>' + C.escapeHtml((tx.attachments || []).map(function (a) { return a.name; }).join(', ') || '—') + '</td>');
-              if (hasECol('amount')) cells.push('<td class="num tabular">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
+              if (hasECol('amount')) cells.push('<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
               return '<tr>' + cells.join('') + '</tr>';
             }).join('');
+
+        const expHdrMeta =
+          (expOpts.showTitle ? '<h4 style="margin:0 0 2px;color:var(--heading-color, var(--text));font-size:15px;">' + C.escapeHtml(state.settings.appName) + '</h4>' : '') +
+          (expOpts.showSubtitle ? '<div class="meta-line">' + C.escapeHtml(exportState.source === 'all' ? t('useAll') : t('useFiltered')) + ' · ' + sorted.length + ' ' + C.escapeHtml(t('totalItems')) + '</div>' : '') +
+          (expOpts.showGeneratedAt ? '<div class="meta-line">' + renderFormattedDateTimeHtml(new Date().toISOString(), 'export') + '</div>' : '');
+
+        const expTotalRow = expOpts.showTotals
+          ? '<tfoot><tr><td colspan="' + Math.max(1, eCols.length - 1) + '" style="font-weight:700;text-align:right;border-top:2px solid var(--export-accent, var(--border-strong));">' +
+              C.escapeHtml(t('income')) + ': <span class="amt-income">+' + C.formatMoney(expKpi.income, lang) + '</span> · ' +
+              C.escapeHtml(t('expense')) + ': <span class="amt-expense">-' + C.formatMoney(expKpi.expense, lang) + '</span> · ' +
+              C.escapeHtml(t('net')) + ': ' +
+            '</td><td class="num tabular" style="font-weight:700;border-top:2px solid var(--export-accent, var(--border-strong));color:' + (expKpi.net >= 0 ? 'var(--income)' : 'var(--expense)') + ';">' + (expKpi.net >= 0 ? '+' : '') + C.formatMoney(expKpi.net, lang) + '</td></tr></tfoot>'
+          : '';
 
         sec.innerHTML =
           '<div class="panel no-print">' +
@@ -4936,8 +5636,8 @@
             '</div>' +
           '</div>' +
           '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">Preview (' + sorted.length + ')</h3>' + renderColPicker('export') + '</div>' +
-            '<div class="table-wrap"><table><thead><tr>' +
+            '<div class="panel-head"><div>' + expHdrMeta + '<h3 class="panel-title" style="margin-top:4px;">Preview (' + sorted.length + ')</h3></div>' + renderColPicker('export') + '</div>' +
+            '<div class="table-wrap"><table class="export-preview-table"><thead><tr>' +
               (hasECol('date') ? '<th>' + C.escapeHtml(t('colDate')) + '</th>' : '') +
               (hasECol('title') ? '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' : '') +
               (hasECol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
@@ -4946,7 +5646,7 @@
               (hasECol('location') ? '<th>' + C.escapeHtml(t('colLoc')) + '</th>' : '') +
               (hasECol('attachments') ? '<th>' + C.escapeHtml(t('attachments')) + '</th>' : '') +
               (hasECol('amount') ? '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' : '') +
-            '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '</tr></thead><tbody>' + rows + '</tbody>' + expTotalRow + '</table></div>' +
             renderPager('exp', pInfo) +
           '</div>' +
           '<div class="panel no-print">' +
@@ -4961,7 +5661,19 @@
         });
         document.getElementById('btnPrintPdf').onclick = function () { window.print(); };
         document.getElementById('btnExpXlsx').onclick = function () {
-          const xml = C.generateSpreadsheetML(sorted, state.settings.appName, eCols);
+          const ccExp = getCustomColors();
+          const xml = C.generateSpreadsheetML(sorted, state.settings.appName, eCols, {
+            headerBg: ccExp.exportHeaderBg,
+            headerText: ccExp.exportHeaderText,
+            incomeColor: ccExp.txIncome,
+            expenseColor: ccExp.txExpense,
+            datePattern: getTabDatePattern('export'),
+            timeFormat: state.settings.timeFormat,
+            lang: lang,
+            showTitle: expOpts.showTitle,
+            showTotals: expOpts.showTotals,
+            showGeneratedAt: expOpts.showGeneratedAt
+          });
           downloadBlob(xml, 'fintrack-export-' + todayISO() + '.xlsx', 'application/vnd.ms-excel;charset=utf-8');
           pushAudit('EXPORT_XLSX', null, { count: sorted.length }); persist();
         };
@@ -5000,14 +5712,22 @@
           ? '<tr><td colspan="' + aCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (l) {
               const cells = [];
-              if (hasACol('timestamp')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateTime(l.timestamp, lang, state.settings.timezone)) + '</td>');
+              if (hasACol('timestamp')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateTimeHtml(l.timestamp, 'audit') + '</td>');
               if (hasACol('actor')) cells.push('<td><strong>' + C.escapeHtml(l.actor) + '</strong></td>');
-              if (hasACol('action')) cells.push('<td><code>' + C.escapeHtml(l.action) + '</code></td>');
+              if (hasACol('action')) cells.push('<td>' + renderAuditActionBadge(l.action) + '</td>');
               if (hasACol('details')) cells.push('<td class="details-cell">' + C.escapeHtml(C.summarizeAuditEntry(l)) + '</td>');
               if (hasACol('before')) cells.push('<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.before ? JSON.stringify(l.before, null, 1) : '-') + '</pre></td>');
               if (hasACol('after')) cells.push('<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.after ? JSON.stringify(l.after, null, 1) : '-') + '</pre></td>');
               return '<tr>' + cells.join('') + '</tr>';
             }).join('');
+
+        const ccAud = getCustomColors();
+        const auditLegend = '<div class="audit-legend">' +
+          '<span class="badge-colored" style="color:' + (ccAud.auditSystem || '#475569') + ';border-color:' + (ccAud.auditSystem || '#475569') + '44;background:' + (ccAud.auditSystem || '#475569') + '16;">' + C.escapeHtml(t('auditGroupSystem')) + '</span>' +
+          '<span class="badge-colored" style="color:' + (ccAud.auditAuth || '#2563EB') + ';border-color:' + (ccAud.auditAuth || '#2563EB') + '44;background:' + (ccAud.auditAuth || '#2563EB') + '16;">' + C.escapeHtml(t('auditGroupAuth')) + '</span>' +
+          '<span class="badge-colored" style="color:' + (ccAud.auditData || '#0D9488') + ';border-color:' + (ccAud.auditData || '#0D9488') + '44;background:' + (ccAud.auditData || '#0D9488') + '16;">' + C.escapeHtml(t('auditGroupData')) + '</span>' +
+          '<span class="badge-colored" style="color:' + (ccAud.auditAdmin || '#D97706') + ';border-color:' + (ccAud.auditAdmin || '#D97706') + '44;background:' + (ccAud.auditAdmin || '#D97706') + '16;">' + C.escapeHtml(t('auditGroupAdmin')) + '</span>' +
+        '</div>';
 
         sec.innerHTML =
           '<div class="panel">' +
@@ -5016,6 +5736,7 @@
               '<input id="auditSearch" type="search" class="input" style="width:220px;max-width:100%;" placeholder="Filter actor / action / details..." value="' + C.escapeHtml(auditState.query) + '" />' +
               renderColPicker('audit') +
             '</div></div>' +
+            auditLegend +
             '<div class="table-wrap"><table><thead><tr>' +
               (hasACol('timestamp') ? '<th>' + C.escapeHtml(t('colTimestamp')) + '</th>' : '') +
               (hasACol('actor') ? '<th>' + C.escapeHtml(t('colActor')) + '</th>' : '') +
@@ -5059,13 +5780,18 @@
           return '<tr>' +
             '<td><strong>' + C.escapeHtml(u.username) + '</strong>' + (isSelf ? ' <span class="meta-line">(you)</span>' : '') + '</td>' +
             '<td>' + C.escapeHtml(u.displayName || '-') + '</td>' +
-            '<td>' + C.escapeHtml(u.role === 'admin' ? t('roleAdmin') : t('roleViewer')) + '</td>' +
+            '<td>' + renderRoleBadge(u.role) + '</td>' +
             '<td><label class="row" style="gap:6px;"><input type="checkbox" data-uatt="' + C.escapeHtml(u.id) + '"' + (u.canViewAttachments ? ' checked' : '') + (!admin ? ' disabled' : '') + ' /> ' + (u.canViewAttachments ? 'Allowed' : 'Denied') + '</label></td>' +
             '<td><select class="select" style="width:auto;min-width:155px;padding:4px 8px;font-size:12.5px;" data-utimeout="' + C.escapeHtml(u.id) + '"' + (!admin && !isSelf ? ' disabled' : '') + '>' + timeoutOpts + '</select></td>' +
-            '<td class="tabular">' + C.escapeHtml(u.lastLogin ? C.formatDateTime(u.lastLogin, lang, state.settings.timezone) : '-') + '</td>' +
+            '<td class="tabular">' + (u.lastLogin ? renderFormattedDateTimeHtml(u.lastLogin, 'audit') : '-') + '</td>' +
             '<td class="no-print">' + (admin && !isSelf ? '<button type="button" class="link-btn danger" data-udel="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(t('del')) + '</button>' : '—') + '</td>' +
           '</tr>';
         }).join('');
+
+        const roleLegend = '<div class="audit-legend" style="margin:0 0 10px;">' +
+          renderRoleBadge('admin') + '<span class="meta-line" style="margin:0 8px 0 -4px;">' + C.escapeHtml(lang === 'en' ? 'Full access' : 'ทำได้ทุกอย่าง') + '</span>' +
+          renderRoleBadge('viewer') + '<span class="meta-line" style="margin:0;">' + C.escapeHtml(lang === 'en' ? 'Read only' : 'เข้าดูได้อย่างเดียว') + '</span>' +
+        '</div>';
 
         const newTimeoutOpts = SESSION_TIMEOUT_OPTIONS.map(function (m) {
           return '<option value="' + m + '"' + (m === 0 ? ' selected' : '') + '>' + C.escapeHtml(formatTimeoutLabel(m, lang)) + '</option>';
@@ -5089,6 +5815,7 @@
               '</div>'
             : '<div class="warn-banner">' + C.escapeHtml(t('usersDesc')) + '</div>') +
           '<div class="panel">' +
+            roleLegend +
             '<div class="table-wrap"><table><thead><tr><th>' + C.escapeHtml(t('username')) + '</th><th>' + C.escapeHtml(t('displayName')) + '</th><th>' + C.escapeHtml(t('role')) + '</th><th>' + C.escapeHtml(t('canViewAtt')) + '</th><th>' + C.escapeHtml(t('sessionTimeoutLabel')) + '</th><th>' + C.escapeHtml(t('lastLogin')) + '</th><th class="no-print">' + C.escapeHtml(t('colActions')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
             renderPager('users', pInfo) +
           '</div>';
@@ -5652,9 +6379,306 @@
         }
       }
 
+      function renderContrastBadge(fg, bg, lang) {
+        const f = C.parseColorInput(fg) || '#0F172A';
+        const b = C.parseColorInput(bg) || '#FFFFFF';
+        const ratio = C.getContrastRatio(f, b);
+        const ok = ratio >= 4.5;
+        const txt = ok
+          ? (lang === 'en' ? 'Contrast ' : 'ตัดกันชัด ') + ratio.toFixed(1) + ':1'
+          : (lang === 'en' ? 'Low contrast ' : 'ตัดกันน้อย ') + ratio.toFixed(1) + ':1';
+        return '<span class="contrast-pill ' + (ok ? 'ok' : 'warn') + '">' + C.escapeHtml(txt) + '</span>';
+      }
+
+      function renderColorField(key, label, val, fallbackHex, isWeekday) {
+        const parsed = C.parseColorInput(val);
+        const displayHex = parsed || fallbackHex || '#0D9488';
+        const textVal = parsed ? parsed : '';
+        const attr = isWeekday ? 'data-wd-key="' + key + '"' : 'data-cc-key="' + key + '"';
+        const clrAttr = isWeekday ? 'data-wd-clr="' + key + '"' : 'data-cc-clr="' + key + '"';
+        return '<div class="color-field">' +
+          '<label>' + C.escapeHtml(label) + '</label>' +
+          '<div class="color-input-row">' +
+            '<input type="color" class="color-picker-native" ' + attr + ' data-kind="picker" value="' + displayHex + '" aria-label="' + C.escapeHtml(label) + '" />' +
+            '<input type="text" class="input color-text-in" ' + attr + ' data-kind="text" value="' + C.escapeHtml(textVal) + '" placeholder="#0008FF / 0,8,255" title="Hex (#0008FF) หรือ RGB (0, 8, 255)" />' +
+            '<button type="button" class="btn btn-xs" ' + clrAttr + ' title="Clear">×</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      function renderColorAndDateStudioHtml(s, lang) {
+        const cc = getCustomColors();
+        const isEn = lang === 'en';
+        const presetCards = CURATED_THEMES.map(function (p) {
+          const active = s.themePreset === p.id ? ' active' : '';
+          const sw = [p.colors.accent, p.colors.btnLogin, p.colors.txIncome, p.colors.txExpense, p.colors.exportHeaderBg].map(function (hex) {
+            return '<span style="background:' + hex + ';"></span>';
+          }).join('');
+          return '<button type="button" class="preset-card' + active + '" data-theme-preset="' + p.id + '">' +
+            '<div class="preset-swatches">' + sw + '</div>' +
+            '<div class="preset-name">' + C.escapeHtml(isEn ? p.nameEn : p.nameTh) + '</div>' +
+            '<div class="preset-desc">' + C.escapeHtml(isEn ? p.descEn : p.descTh) + '</div>' +
+          '</button>';
+        }).join('');
+
+        const dateTabs = [
+          { key: 'transactions', label: I18N[lang].tabs.transactions },
+          { key: 'analytics', label: I18N[lang].tabs.analytics },
+          { key: 'search', label: I18N[lang].tabs.search },
+          { key: 'export', label: I18N[lang].tabs.export },
+          { key: 'audit', label: I18N[lang].tabs.audit }
+        ];
+        const dfMap = s.dateFormats || {};
+        const expOpts = s.exportOptions || { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
+        const dayNames = isEn
+          ? ['Sun (Red)', 'Mon (Yellow)', 'Tue (Pink)', 'Wed (Green)', 'Thu (Orange)', 'Fri (Blue)', 'Sat (Purple)']
+          : ['อาทิตย์ (แดง)', 'จันทร์ (เหลือง)', 'อังคาร (ชมพู)', 'พุธ (เขียว)', 'พฤหัสบดี (ส้ม)', 'ศุกร์ (ฟ้า)', 'เสาร์ (ม่วง)'];
+        const sampleWeek = ['2026-09-06', '2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11', '2026-09-12'];
+        const weekdayPreview = sampleWeek.map(function (dStr, idx) {
+          const col = C.parseColorInput(cc.weekdays[idx]) || DEFAULT_WEEKDAY_COLORS[idx];
+          const txt = C.formatDateWithPattern(dStr, s.dateFormatDefault || 'default', lang);
+          return '<span class="badge-colored" style="color:' + col + ';border-color:' + col + '44;background:' + col + '14;">' + C.escapeHtml(txt) + '</span>';
+        }).join('');
+
+        const expHdrContrast = renderContrastBadge(cc.exportHeaderText || C.pickReadableText(cc.exportHeaderBg), cc.exportHeaderBg, lang);
+        const btnLoginContrast = cc.btnLogin ? renderContrastBadge(C.pickReadableText(cc.btnLogin), cc.btnLogin, lang) : '';
+
+        return '' +
+          '<div class="panel">' +
+            '<div class="panel-head">' +
+              '<div><h3 class="panel-title">' + C.escapeHtml(t('colorStudioTitle')) + '</h3><p class="panel-desc">' + C.escapeHtml(t('colorStudioDesc')) + '</p></div>' +
+              '<button type="button" class="btn btn-sm" id="btnResetColorsOnly">' + C.escapeHtml(t('colorResetBtn')) + '</button>' +
+            '</div>' +
+            '<div class="label" style="margin-bottom:6px;">' + C.escapeHtml(isEn ? 'Recommended Harmonious Palettes' : 'ชุดโทนสีแนะนำ (สีตัดกันสะอาดตา อ่านง่าย)') + '</div>' +
+            '<div class="preset-grid">' + presetCards + '</div>' +
+
+            '<div class="color-group-box">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'Headings & Action Buttons' : 'สีหลัก หัวข้อ และปุ่มสำคัญ') + '</span>' + btnLoginContrast + '</div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('accent', isEn ? 'Primary accent' : 'สีเน้นหลัก (Accent)', cc.accent, '#0D9488', false) +
+                renderColorField('heading', isEn ? 'Section headings' : 'สีหัวข้อแต่ละส่วน', cc.heading, '#0F172A', false) +
+                renderColorField('btnLogin', isEn ? 'Login button' : 'ปุ่มเข้าสู่ระบบ', cc.btnLogin, '#0D9488', false) +
+                renderColorField('btnLogout', isEn ? 'Logout button' : 'ปุ่มออกจากระบบ', cc.btnLogout, '#BE123C', false) +
+                renderColorField('btnSave', isEn ? 'Save Settings button' : 'ปุ่มบันทึกการตั้งค่า', cc.btnSave, '#0F766E', false) +
+              '</div>' +
+            '</div>' +
+
+            '<div class="color-group-box">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'Page / Tab Backgrounds' : 'สีพื้นหลังแต่ละหน้า') + '</span><span class="meta-line" style="margin:0;">' + C.escapeHtml(isEn ? 'Leave blank for default theme' : 'เว้นว่างเพื่อใช้พื้นหลังมาตรฐานของธีม') + '</span></div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('pageBgLogin', isEn ? 'Login page' : 'หน้าเข้าสู่ระบบ', cc.pageBgLogin, '#F4F6F9', false) +
+                renderColorField('pageBgTransactions', I18N[lang].tabs.transactions, cc.pageBgTransactions, '#F4F6F9', false) +
+                renderColorField('pageBgAnalytics', I18N[lang].tabs.analytics, cc.pageBgAnalytics, '#F4F6F9', false) +
+                renderColorField('pageBgSearch', I18N[lang].tabs.search, cc.pageBgSearch, '#F4F6F9', false) +
+                renderColorField('pageBgExport', I18N[lang].tabs.export, cc.pageBgExport, '#F4F6F9', false) +
+                renderColorField('pageBgAudit', I18N[lang].tabs.audit, cc.pageBgAudit, '#F4F6F9', false) +
+                renderColorField('pageBgUsers', I18N[lang].tabs.users, cc.pageBgUsers, '#F4F6F9', false) +
+                renderColorField('pageBgSettings', I18N[lang].tabs.settings, cc.pageBgSettings, '#F4F6F9', false) +
+              '</div>' +
+            '</div>' +
+
+            '<div class="color-group-box">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'Transaction Types & Analytics Charts' : 'สีประเภทรายการ (รายรับ/รายจ่าย) & กราฟสรุปยอด') + '</span></div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('txIncome', isEn ? 'Income (type & amount)' : 'รายรับ (ป้าย & ตัวเลข)', cc.txIncome, '#0F766E', false) +
+                renderColorField('txExpense', isEn ? 'Expense (type & amount)' : 'รายจ่าย (ป้าย & ตัวเลข)', cc.txExpense, '#BE123C', false) +
+                renderColorField('chartIncome', isEn ? 'Chart: Income' : 'กราฟ: รายรับ', cc.chartIncome, '#0D9488', false) +
+                renderColorField('chartExpense', isEn ? 'Chart: Expense' : 'กราฟ: รายจ่าย', cc.chartExpense, '#E11D48', false) +
+                renderColorField('chartNet', isEn ? 'Chart: Net balance' : 'กราฟ: คงเหลือสุทธิ', cc.chartNet, '#2563EB', false) +
+                renderColorField('chartBar', isEn ? 'Chart: Total share bar' : 'กราฟ: แท่งสัดส่วนรวม', cc.chartBar, '#4F46E5', false) +
+              '</div>' +
+            '</div>' +
+
+            '<div class="color-group-box">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'Print & Export Table Colors' : 'สีตารางหน้าพิมพ์ & ส่งออก') + '</span>' + expHdrContrast + '</div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('exportHeaderBg', isEn ? 'Export header background' : 'สีพื้นหลังหัวตารางส่งออก', cc.exportHeaderBg, '#E2E8F0', false) +
+                renderColorField('exportHeaderText', isEn ? 'Export header text' : 'สีตัวหนังสือหัวตารางส่งออก', cc.exportHeaderText, '#0F172A', false) +
+                renderColorField('exportAccent', isEn ? 'Export accent line' : 'สีเส้นเน้นตารางส่งออก', cc.exportAccent, '#0D9488', false) +
+                renderColorField('exportBorder', isEn ? 'Export border' : 'สีเส้นกรอบตารางส่งออก', cc.exportBorder, '#CBD5E1', false) +
+              '</div>' +
+            '</div>' +
+
+            '<div class="color-group-box">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'Audit Log Action Groups' : 'สีแยกกลุ่มการกระทำ (ประวัติ Audit Log)') + '</span></div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('auditSystem', t('auditGroupSystem'), cc.auditSystem, '#475569', false) +
+                renderColorField('auditAuth', t('auditGroupAuth'), cc.auditAuth, '#2563EB', false) +
+                renderColorField('auditData', t('auditGroupData'), cc.auditData, '#0D9488', false) +
+                renderColorField('auditAdmin', t('auditGroupAdmin'), cc.auditAdmin, '#D97706', false) +
+              '</div>' +
+            '</div>' +
+
+            '<div class="color-group-box" style="margin-bottom:0;">' +
+              '<div class="color-group-title"><span>' + C.escapeHtml(isEn ? 'User Roles (Users & RBAC)' : 'สีสิทธิ์การใช้งาน (หน้าบัญชีและสิทธิ์)') + '</span></div>' +
+              '<div class="color-studio-grid">' +
+                renderColorField('roleAdmin', isEn ? 'Admin (full access)' : 'ผู้ดูแลระบบ (ทำได้ทุกอย่าง)', cc.roleAdmin, '#DC2626', false) +
+                renderColorField('roleViewer', isEn ? 'Viewer (read only)' : 'ผู้ใช้ทั่วไป (ดูได้อย่างเดียว)', cc.roleViewer, '#CA8A04', false) +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="panel">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('dateFormatTitle')) + '</h3></div>' +
+            '<div class="form-grid" style="margin-bottom:12px;">' +
+              '<div class="col-6"><label class="label" for="setDateFmtDefault">' + C.escapeHtml(t('dateFormatDefaultLabel')) + '</label>' +
+                '<select id="setDateFmtDefault" class="select">' +
+                  DATE_FORMAT_OPTIONS.map(function (o) {
+                    return '<option value="' + o.value + '"' + ((s.dateFormatDefault || 'default') === o.value ? ' selected' : '') + '>' + C.escapeHtml(isEn ? o.labelEn : o.labelTh) + '</option>';
+                  }).join('') +
+                '</select></div>' +
+              '<div class="col-6"><label class="label" for="setTimeFmt">' + C.escapeHtml(t('timeFormatLabel')) + '</label>' +
+                '<select id="setTimeFmt" class="select">' +
+                  '<option value="24h"' + ((s.timeFormat || '24h') === '24h' ? ' selected' : '') + '>24h (14:30)</option>' +
+                  '<option value="12h"' + (s.timeFormat === '12h' ? ' selected' : '') + '>12h (2:30 PM)</option>' +
+                  '<option value="none"' + (s.timeFormat === 'none' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Hide time' : 'ซ่อนเวลา') + '</option>' +
+                '</select></div>' +
+              dateTabs.map(function (dt) {
+                const cur = dfMap[dt.key] || 'inherit';
+                return '<div class="col-4"><label class="label" style="font-size:11.5px;">' + C.escapeHtml(dt.label) + '</label>' +
+                  '<select class="select" data-date-tab="' + dt.key + '" style="font-size:12.5px;">' +
+                    '<option value="inherit"' + (cur === 'inherit' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Use default' : 'ตามรูปแบบหลัก') + '</option>' +
+                    DATE_FORMAT_OPTIONS.map(function (o) {
+                      return '<option value="' + o.value + '"' + (cur === o.value ? ' selected' : '') + '>' + C.escapeHtml(isEn ? o.labelEn : o.labelTh) + '</option>';
+                    }).join('') +
+                  '</select></div>';
+              }).join('') +
+            '</div>' +
+            '<label class="row" style="gap:8px;margin-bottom:10px;cursor:pointer;">' +
+              '<input type="checkbox" id="chkColorizeWeekdays"' + (s.colorizeWeekdays !== false ? ' checked' : '') + ' />' +
+              '<span>' + C.escapeHtml(t('colorizeWeekdaysLabel')) + '</span>' +
+            '</label>' +
+            '<div class="color-studio-grid">' +
+              dayNames.map(function (dn, idx) {
+                return renderColorField(String(idx), dn, cc.weekdays[idx], DEFAULT_WEEKDAY_COLORS[idx], true);
+              }).join('') +
+            '</div>' +
+            '<div class="weekday-preview-bar" id="weekdayPreviewBar">' + weekdayPreview + '</div>' +
+          '</div>' +
+
+          '<div class="panel">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('exportOptionsTitle')) + '</h3></div>' +
+            '<div class="form-grid">' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      function bindColorAndDateStudioHandlers(sec, lang) {
+        if (!state.settings.customColors || typeof state.settings.customColors !== 'object') {
+          state.settings.customColors = Object.assign({}, DEFAULT_CUSTOM_COLORS, { weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS) });
+        }
+        if (!state.settings.customColors.weekdays || typeof state.settings.customColors.weekdays !== 'object') {
+          state.settings.customColors.weekdays = Object.assign({}, DEFAULT_WEEKDAY_COLORS);
+        }
+
+        const commitColorChange = function (key, rawVal, isWeekday, rerender) {
+          const parsed = rawVal === '' ? '' : C.parseColorInput(rawVal);
+          if (rawVal !== '' && !parsed) {
+            toast(lang === 'en' ? 'Invalid color code (use #RRGGBB or R, G, B)' : 'รูปแบบสีไม่ถูกต้อง (ใช้ #0008FF หรือ 0, 8, 255)', 'error');
+            return false;
+          }
+          if (isWeekday) state.settings.customColors.weekdays[key] = parsed || DEFAULT_WEEKDAY_COLORS[key];
+          else state.settings.customColors[key] = parsed;
+          state.settings.themePreset = '';
+          persist();
+          applyTheme();
+          if (rerender) renderSettingsTab();
+          return true;
+        };
+
+        sec.querySelectorAll('[data-theme-preset]').forEach(function (card) {
+          card.onclick = function () {
+            const p = CURATED_THEMES.find(function (x) { return x.id === card.getAttribute('data-theme-preset'); });
+            if (!p) return;
+            state.settings.themePreset = p.id;
+            state.settings.customColors = Object.assign({}, state.settings.customColors, p.colors, {
+              weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS, state.settings.customColors.weekdays || {})
+            });
+            persist();
+            applyTheme();
+            renderSettingsTab();
+            toast((lang === 'en' ? 'Applied palette: ' : 'ใช้ชุดสีแล้ว: ') + (lang === 'en' ? p.nameEn : p.nameTh), 'success');
+          };
+        });
+
+        const resetColBtn = document.getElementById('btnResetColorsOnly');
+        if (resetColBtn) resetColBtn.onclick = function () {
+          state.settings.themePreset = 'crisp_teal';
+          state.settings.customColors = Object.assign({}, DEFAULT_CUSTOM_COLORS, { weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS) });
+          persist();
+          applyTheme();
+          renderSettingsTab();
+          toast(t('colorResetDone'), 'success');
+        };
+
+        sec.querySelectorAll('[data-cc-key]').forEach(function (el) {
+          const key = el.getAttribute('data-cc-key');
+          const kind = el.getAttribute('data-kind');
+          el.onchange = function () {
+            if (commitColorChange(key, el.value.trim(), false, false)) {
+              const peerKind = kind === 'picker' ? 'text' : 'picker';
+              const peer = sec.querySelector('[data-cc-key="' + key + '"][data-kind="' + peerKind + '"]');
+              const parsed = C.parseColorInput(el.value.trim());
+              if (peer && parsed) peer.value = parsed;
+              if (kind === 'text' && parsed) el.value = parsed;
+            }
+          };
+        });
+        sec.querySelectorAll('[data-cc-clr]').forEach(function (btn) {
+          btn.onclick = function () { commitColorChange(btn.getAttribute('data-cc-clr'), '', false, true); };
+        });
+
+        sec.querySelectorAll('[data-wd-key]').forEach(function (el) {
+          const key = el.getAttribute('data-wd-key');
+          const kind = el.getAttribute('data-kind');
+          el.onchange = function () {
+            if (commitColorChange(key, el.value.trim(), true, true)) {
+              // rerendered preview
+            } else if (kind === 'text') {
+              el.value = state.settings.customColors.weekdays[key] || DEFAULT_WEEKDAY_COLORS[key];
+            }
+          };
+        });
+        sec.querySelectorAll('[data-wd-clr]').forEach(function (btn) {
+          btn.onclick = function () {
+            const k = btn.getAttribute('data-wd-clr');
+            state.settings.customColors.weekdays[k] = DEFAULT_WEEKDAY_COLORS[k];
+            persist(); applyTheme(); renderSettingsTab();
+          };
+        });
+
+        const dfSel = document.getElementById('setDateFmtDefault');
+        if (dfSel) dfSel.onchange = function () { state.settings.dateFormatDefault = dfSel.value; persist(); renderSettingsTab(); };
+        const tfSel = document.getElementById('setTimeFmt');
+        if (tfSel) tfSel.onchange = function () { state.settings.timeFormat = tfSel.value; persist(); };
+        const wdChk = document.getElementById('chkColorizeWeekdays');
+        if (wdChk) wdChk.onchange = function () { state.settings.colorizeWeekdays = wdChk.checked; persist(); };
+        sec.querySelectorAll('[data-date-tab]').forEach(function (sel) {
+          sel.onchange = function () {
+            if (!state.settings.dateFormats || typeof state.settings.dateFormats !== 'object') state.settings.dateFormats = {};
+            state.settings.dateFormats[sel.getAttribute('data-date-tab')] = sel.value;
+            persist();
+          };
+        });
+        sec.querySelectorAll('[data-exp-opt]').forEach(function (chk) {
+          chk.onchange = function () {
+            if (!state.settings.exportOptions || typeof state.settings.exportOptions !== 'object') {
+              state.settings.exportOptions = { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
+            }
+            state.settings.exportOptions[chk.getAttribute('data-exp-opt')] = chk.checked;
+            persist();
+          };
+        });
+      }
+
       function renderSettingsTab() {
         const sec = document.getElementById('tab-settings');
         const s = state.settings;
+        const lang = s.lang || 'th';
         const manifest = buildDriveManifest();
         const originHint = (window.location && window.location.origin && window.location.origin !== 'null') ? window.location.origin : 'https://<username>.github.io';
         const manifestHtml = manifest.length === 0
@@ -5738,7 +6762,13 @@
               '<div class="col-4"><label class="label" for="setTz">' + C.escapeHtml(t('tzLabel')) + '</label><select id="setTz" class="select">' +
                 TIMEZONES.map(function (tz) { return '<option value="' + tz + '"' + (s.timezone === tz ? ' selected' : '') + '>' + tz + '</option>'; }).join('') + '</select></div>' +
               '<div class="col-6"><label class="label" for="setMapHeight">' + C.escapeHtml(t('mapHeightLabel')) + '</label>' +
-                '<input id="setMapHeight" type="number" min="180" max="620" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
+                '<input id="setMapHeight" type="number" min="120" max="2400" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
+                '<div class="map-preset-chips">' +
+                  MAP_HEIGHT_PRESETS.map(function (p) {
+                    const active = C.clampMapHeight(s.mapHeight) === p.value ? ' btn-primary' : '';
+                    return '<button type="button" class="btn btn-xs' + active + '" data-map-preset="' + p.value + '">' + C.escapeHtml(lang === 'en' ? p.labelEn : p.labelTh) + ' ' + p.value + 'px</button>';
+                  }).join('') +
+                '</div>' +
                 '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapHeightHint')) + '</div></div>' +
               '<div class="col-6"><label class="label" for="setCoordClickAction">' + C.escapeHtml(t('coordClickLabel')) + '</label>' +
                 '<select id="setCoordClickAction" class="select">' +
@@ -5767,10 +6797,11 @@
                 '</div></div>' +
               '<div class="col-12 between" style="margin-top:8px;">' +
                 '<button type="button" class="btn btn-danger" id="btnResetAll">' + C.escapeHtml(t('resetDefaults')) + '</button>' +
-                '<button type="submit" class="btn btn-primary">' + C.escapeHtml(t('saveSettings')) + '</button>' +
+                '<button type="submit" class="btn btn-primary" id="btnSaveSettings">' + C.escapeHtml(t('saveSettings')) + '</button>' +
               '</div>' +
             '</form>' +
-          '</div>';
+          '</div>' +
+          renderColorAndDateStudioHtml(s, lang);
 
         updateDriveStatusUi();
         document.getElementById('btnSaveDriveClientId').onclick = function () {
@@ -5889,6 +6920,20 @@
             inp.value = parts.join('+');
           };
         });
+        sec.querySelectorAll('[data-map-preset]').forEach(function (btn) {
+          btn.onclick = function () {
+            const val = C.clampMapHeight(btn.getAttribute('data-map-preset'));
+            const inp = document.getElementById('setMapHeight');
+            if (inp) inp.value = String(val);
+            state.settings.mapHeight = val;
+            persist();
+            sec.querySelectorAll('[data-map-preset]').forEach(function (b) {
+              b.classList.toggle('btn-primary', Number(b.getAttribute('data-map-preset')) === val);
+            });
+            toast((lang === 'en' ? 'Map height set to ' : 'ตั้งความสูงแผนที่เป็น ') + val + ' px', 'success');
+          };
+        });
+        bindColorAndDateStudioHandlers(sec, lang);
         document.getElementById('settingsForm').onsubmit = function (e) {
           e.preventDefault();
           const before = Object.assign({}, state.settings);
@@ -5914,8 +6959,9 @@
           persist();
           renderChrome();
           renderSettingsTab();
-          toast('Settings saved', 'success');
+          toast(lang === 'en' ? 'Settings saved' : 'บันทึกการตั้งค่าแล้ว', 'success');
         };
+        applyTheme();
         document.getElementById('btnResetAll').onclick = function () {
           if (!isAdmin()) { toast('Only Admin can reset defaults', 'error'); return; }
           confirmDialog('Reset ALL data, users, and settings back to factory defaults?', async function () {
