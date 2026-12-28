@@ -499,12 +499,47 @@
       overflow: hidden;
       background: var(--surface-2);
       position: relative;
-      height: 268px;
-      min-height: 268px;
+      height: var(--map-height, 268px);
+      min-height: 180px;
+      max-height: 620px;
+      resize: vertical;
       cursor: crosshair;
     }
     .map-box svg { display: block; width: 100%; height: 100%; }
-    .real-map-canvas { width: 100%; height: 100%; min-height: 268px; cursor: pointer; }
+    .real-map-canvas { width: 100%; height: 100%; min-height: 180px; cursor: pointer; }
+    .expanded-map-slot {
+      width: 100%; height: min(62vh, 540px); min-height: 360px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      overflow: hidden; background: var(--surface-2); position: relative;
+    }
+    .col-picker-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .col-picker-wrap > .btn { white-space: nowrap; }
+    .col-picker-menu {
+      position: absolute; top: calc(100% + 4px); right: 0; z-index: 70;
+      min-width: 220px; max-height: 320px; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm); box-shadow: var(--shadow-md);
+      padding: 8px 10px;
+    }
+    .col-picker-menu.open-up { top: auto; bottom: calc(100% + 4px); }
+    .col-picker-item {
+      display: flex; align-items: center; gap: 8px; padding: 5px 4px;
+      font-size: 12.5px; color: var(--text); cursor: pointer; border-radius: 4px;
+    }
+    .col-picker-item:hover { background: var(--surface-hover); }
+    .col-picker-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border);
+      font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+    }
+    .coord-link {
+      font-size: 11.5px; color: var(--accent-text); text-decoration: underline;
+      text-underline-offset: 2px; cursor: pointer; background: transparent; border: 0; padding: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .coord-link:hover { opacity: 0.82; }
+    .details-cell { max-width: 220px; word-break: break-word; white-space: pre-wrap; font-size: 12.5px; color: var(--text-muted); }
+    .map-box.pin-pulse { box-shadow: 0 0 0 3px var(--accent); transition: box-shadow 0.25s ease; }
     .map-layers-bar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 6px; margin-top: 6px; padding: 6px 8px;
@@ -1501,7 +1536,13 @@
 
           if (f && f.itemQuery && String(f.itemQuery).trim()) {
             const q = String(f.itemQuery).trim().toLowerCase();
-            if (!String(tx.title || '').toLowerCase().includes(q)) return false;
+            const hay = [
+              tx.title || '',
+              tx.details || '',
+              tx.category || '',
+              (tx.location && tx.location.place) || ''
+            ].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
           }
 
           return true;
@@ -1627,19 +1668,30 @@
         return s;
       }
 
-      function generateCsv(txs) {
-        const headers = ['ID', 'Date', 'Time', 'Type', 'Category', 'Title', 'Amount', 'Place', 'Lat', 'Lng', 'BatchID', 'Attachments'];
-        const lines = [headers.join(',')];
+      function generateCsv(txs, visibleCols) {
+        const allCols = [
+          { key: 'id', header: 'ID', get: function (tx) { return tx.id; } },
+          { key: 'date', header: 'Date', get: function (tx) { return tx.date; } },
+          { key: 'time', header: 'Time', get: function (tx) { return tx.time || ''; } },
+          { key: 'type', header: 'Type', get: function (tx) { return tx.type; } },
+          { key: 'category', header: 'Category', get: function (tx) { return tx.category; } },
+          { key: 'title', header: 'Title', get: function (tx) { return tx.title; } },
+          { key: 'details', header: 'Details', get: function (tx) { return tx.details || ''; } },
+          { key: 'amount', header: 'Amount', get: function (tx) { return Number(tx.amount || 0).toFixed(2); } },
+          { key: 'location', header: 'Place', get: function (tx) { return (tx.location && tx.location.place) || ''; } },
+          { key: 'location', header: 'Lat', get: function (tx) { return (tx.location && tx.location.lat != null) ? tx.location.lat : ''; } },
+          { key: 'location', header: 'Lng', get: function (tx) { return (tx.location && tx.location.lng != null) ? tx.location.lng : ''; } },
+          { key: 'batchId', header: 'BatchID', get: function (tx) { return tx.batchId || ''; } },
+          { key: 'attachments', header: 'Attachments', get: function (tx) { return (tx.attachments || []).map(function (a) { return a.drivePath || a.name; }).join('; '); } }
+        ];
+        const activeSet = Array.isArray(visibleCols) && visibleCols.length > 0 ? new Set(visibleCols) : null;
+        const cols = activeSet
+          ? allCols.filter(function (c) { return c.key === 'id' || c.key === 'time' || c.key === 'batchId' ? (c.key === 'time' ? activeSet.has('date') : activeSet.has('title')) : activeSet.has(c.key); })
+          : allCols;
+        const finalCols = cols.length ? cols : allCols;
+        const lines = [finalCols.map(function (c) { return c.header; }).join(',')];
         (txs || []).forEach(function (tx) {
-          lines.push([
-            tx.id, tx.date, tx.time || '', tx.type, tx.category, tx.title,
-            Number(tx.amount || 0).toFixed(2),
-            (tx.location && tx.location.place) || '',
-            (tx.location && tx.location.lat != null) ? tx.location.lat : '',
-            (tx.location && tx.location.lng != null) ? tx.location.lng : '',
-            tx.batchId || '',
-            (tx.attachments || []).map(function (a) { return a.drivePath || a.name; }).join('; ')
-          ].map(csvEscape).join(','));
+          lines.push(finalCols.map(function (c) { return csvEscape(c.get(tx)); }).join(','));
         });
         return '\uFEFF' + lines.join('\r\n');
       }
@@ -1650,27 +1702,32 @@
           .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
       }
 
-      function generateSpreadsheetML(txs, title) {
+      function generateSpreadsheetML(txs, title, visibleCols) {
         const rows = [];
-        const headers = ['ID', 'Date', 'Time', 'Type', 'Category', 'Title', 'Amount (THB)', 'Place', 'Lat', 'Lng', 'BatchID', 'Drive Path'];
-        rows.push('<Row>' + headers.map(function (h) { return '<Cell ss:StyleID="hdr"><Data ss:Type="String">' + xmlEsc(h) + '</Data></Cell>'; }).join('') + '</Row>');
+        const allCols = [
+          { key: 'id', header: 'ID', type: 'String', get: function (tx) { return tx.id; } },
+          { key: 'date', header: 'Date', type: 'String', get: function (tx) { return tx.date; } },
+          { key: 'time', header: 'Time', type: 'String', get: function (tx) { return tx.time || ''; } },
+          { key: 'type', header: 'Type', type: 'String', get: function (tx) { return tx.type; } },
+          { key: 'category', header: 'Category', type: 'String', get: function (tx) { return tx.category; } },
+          { key: 'title', header: 'Title', type: 'String', get: function (tx) { return tx.title; } },
+          { key: 'details', header: 'Details', type: 'String', get: function (tx) { return tx.details || ''; } },
+          { key: 'amount', header: 'Amount (THB)', type: 'Number', get: function (tx) { return Number(tx.amount || 0).toFixed(2); } },
+          { key: 'location', header: 'Place', type: 'String', get: function (tx) { return (tx.location && tx.location.place) || ''; } },
+          { key: 'location', header: 'Lat', type: 'String', get: function (tx) { return (tx.location && tx.location.lat != null) ? String(tx.location.lat) : ''; } },
+          { key: 'location', header: 'Lng', type: 'String', get: function (tx) { return (tx.location && tx.location.lng != null) ? String(tx.location.lng) : ''; } },
+          { key: 'batchId', header: 'BatchID', type: 'String', get: function (tx) { return tx.batchId || ''; } },
+          { key: 'attachments', header: 'Drive Path', type: 'String', get: function (tx) { return (tx.attachments || []).map(function (a) { return a.drivePath || a.name; }).join('; '); } }
+        ];
+        const activeSet = Array.isArray(visibleCols) && visibleCols.length > 0 ? new Set(visibleCols) : null;
+        const cols = activeSet
+          ? allCols.filter(function (c) { return c.key === 'id' || c.key === 'time' || c.key === 'batchId' ? (c.key === 'time' ? activeSet.has('date') : activeSet.has('title')) : activeSet.has(c.key); })
+          : allCols;
+        const finalCols = cols.length ? cols : allCols;
+        rows.push('<Row>' + finalCols.map(function (c) { return '<Cell ss:StyleID="hdr"><Data ss:Type="String">' + xmlEsc(c.header) + '</Data></Cell>'; }).join('') + '</Row>');
         (txs || []).forEach(function (tx) {
-          const cells = [
-            ['String', tx.id],
-            ['String', tx.date],
-            ['String', tx.time || ''],
-            ['String', tx.type],
-            ['String', tx.category],
-            ['String', tx.title],
-            ['Number', Number(tx.amount || 0).toFixed(2)],
-            ['String', (tx.location && tx.location.place) || ''],
-            ['String', (tx.location && tx.location.lat != null) ? String(tx.location.lat) : ''],
-            ['String', (tx.location && tx.location.lng != null) ? String(tx.location.lng) : ''],
-            ['String', tx.batchId || ''],
-            ['String', (tx.attachments || []).map(function (a) { return a.drivePath || a.name; }).join('; ')]
-          ];
-          rows.push('<Row>' + cells.map(function (c) {
-            return '<Cell><Data ss:Type="' + c[0] + '">' + xmlEsc(c[1]) + '</Data></Cell>';
+          rows.push('<Row>' + finalCols.map(function (c) {
+            return '<Cell><Data ss:Type="' + c.type + '">' + xmlEsc(c.get(tx)) + '</Data></Cell>';
           }).join('') + '</Row>');
         });
         return '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -1811,6 +1868,34 @@
         return { mime: mime, bytes: bytes };
       }
 
+      function clampMapHeight(val) {
+        const n = Number(val);
+        if (!isFinite(n) || n <= 0) return 268;
+        return Math.max(180, Math.min(620, Math.round(n)));
+      }
+
+      function normalizeVisibleColumns(raw, allowedKeys) {
+        const allowed = Array.isArray(allowedKeys) ? allowedKeys : [];
+        if (!Array.isArray(raw) || raw.length === 0) return allowed.slice();
+        const filtered = raw.filter(function (k) { return allowed.indexOf(k) !== -1; });
+        return filtered.length > 0 ? Array.from(new Set(filtered)) : allowed.slice();
+      }
+
+      function summarizeAuditEntry(log) {
+        if (!log) return '—';
+        const a = log.after || {};
+        const b = log.before || {};
+        const src = (a && (a.title || a.details)) ? a : b;
+        const parts = [];
+        if (src && src.title) parts.push(String(src.title));
+        if (src && src.details) parts.push(String(src.details));
+        if (src && src.amount != null && src.amount !== '') parts.push(String(src.amount));
+        if (a && a.username) parts.push(String(a.username));
+        if (a && a.count != null) parts.push('count: ' + a.count);
+        if (a && a.days != null) parts.push('days: ' + a.days);
+        return parts.length ? parts.join(' · ') : '—';
+      }
+
       root.FinTrackCore = {
         escapeHtml: escapeHtml,
         safeUrl: safeUrl,
@@ -1851,7 +1936,10 @@
         buildDriveDbPayload: buildDriveDbPayload,
         resolveDriveConflict: resolveDriveConflict,
         mergeAttachmentCache: mergeAttachmentCache,
-        dataUrlToUploadParts: dataUrlToUploadParts
+        dataUrlToUploadParts: dataUrlToUploadParts,
+        clampMapHeight: clampMapHeight,
+        normalizeVisibleColumns: normalizeVisibleColumns,
+        summarizeAuditEntry: summarizeAuditEntry
       };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* @core-end */
@@ -2040,6 +2128,31 @@
           mapLayerTraffic: 'การจราจร',
           mapLayerTransit: 'ขนส่งสาธารณะ',
           mapLayerBicycling: 'ทางจักรยาน',
+          mapExpandBtn: 'ขยายแผนที่เลือกตำแหน่ง',
+          mapPickerTitle: 'ขยายแผนที่เพื่อเลือกตำแหน่ง',
+          mapConfirmPosBtn: 'ยืนยันตำแหน่งนี้',
+          mapHeightLabel: 'ความสูงแผนที่เริ่มต้น (px)',
+          mapHeightHint: 'ลากขอบล่างของแผนที่ได้โดยตรง หรือปรับค่า 180–620 px ที่นี่',
+          coordClickLabel: 'เมื่อคลิกพิกัด Lat / Lng ในรายการที่บันทึก',
+          coordClickNewTab: 'เปิดหน้า Google Maps ในแท็บใหม่',
+          coordClickInApp: 'แสดงตำแหน่งบนแผนที่หน้าหลัก (บันทึกและดูรายการ)',
+          detailsLabel: 'รายละเอียดเพิ่มเติม (เช่น เบอร์โทร หมายเหตุ เลขอ้างอิง)',
+          detailsPlaceholder: 'เช่น โทร 081-234-5678 / โต๊ะ 4 / เอกสารอ้างอิง...',
+          colDetails: 'รายละเอียดเพิ่มเติม',
+          colType: 'ประเภท',
+          colCategory: 'หมวดหมู่',
+          colTitleOnly: 'ชื่อรายการ',
+          colFileMatch: 'AI Tag / OCR / ไฟล์',
+          colTimestamp: 'วันเวลา',
+          colActor: 'ผู้ใช้',
+          colAction: 'การกระทำ',
+          colBefore: 'ก่อนแก้ไข',
+          colAfter: 'หลังแก้ไข',
+          colPickerBtn: 'เลือกคอลัมน์',
+          colPickerTitle: 'คอลัมน์ที่แสดง',
+          colShowAll: 'แสดงทั้งหมด',
+          summaryEntriesTitle: 'รายการที่ตรงตามตัวกรอง',
+          mapJumpedToast: 'เลื่อนแผนที่ไปยังตำแหน่งที่เลือกแล้ว',
           mapPlaceLoading: 'กำลังค้นหาสถานที่จาก Google Maps...',
           mapPlaceNoResult: 'ไม่พบสถานที่ที่ตรงกัน',
           mapsApiKeyLabel: 'Google Maps API Key (เก็บในเครื่องเท่านั้น ไม่ซิงค์ขึ้น Drive / ไม่ลง Log)',
@@ -2212,6 +2325,31 @@
           mapLayerTraffic: 'Traffic',
           mapLayerTransit: 'Transit',
           mapLayerBicycling: 'Biking',
+          mapExpandBtn: 'Expand map picker',
+          mapPickerTitle: 'Expanded Map Location Picker',
+          mapConfirmPosBtn: 'Confirm this location',
+          mapHeightLabel: 'Default map height (px)',
+          mapHeightHint: 'Drag the bottom edge of the map directly, or set 180–620 px here.',
+          coordClickLabel: 'When clicking Lat / Lng coordinates in saved rows',
+          coordClickNewTab: 'Open Google Maps in a new tab',
+          coordClickInApp: 'Jump to location on the main form map',
+          detailsLabel: 'Additional details (phone, notes, reference...)',
+          detailsPlaceholder: 'e.g. Phone 081-234-5678 / Table 4 / Ref #...',
+          colDetails: 'Details',
+          colType: 'Type',
+          colCategory: 'Category',
+          colTitleOnly: 'Item',
+          colFileMatch: 'AI Tag / OCR / File',
+          colTimestamp: 'Timestamp',
+          colActor: 'Actor',
+          colAction: 'Action',
+          colBefore: 'Before',
+          colAfter: 'After',
+          colPickerBtn: 'Columns',
+          colPickerTitle: 'Visible columns',
+          colShowAll: 'Show all',
+          summaryEntriesTitle: 'Matching entries',
+          mapJumpedToast: 'Map focused on selected location',
           mapPlaceLoading: 'Searching Google Maps...',
           mapPlaceNoResult: 'No matching places found',
           mapsApiKeyLabel: 'Google Maps API Key (stored locally only, never synced or logged)',
@@ -2238,6 +2376,9 @@
         googleMapsApiKey: '',
         mapTypeId: 'roadmap',
         mapLayers: { traffic: false, transit: false, bicycling: false },
+        mapHeight: 268,
+        coordClickAction: 'new_tab',
+        visibleColumns: {},
         googleClientId: '',
         driveAutoSync: true,
         drivePersistMode: 'disconnect_manual',
@@ -2433,6 +2574,7 @@
           category: CATEGORIES.expense[0],
           amount: '',
           title: '',
+          details: '',
           date: todayISO(),
           time: '',
           baseTitle: '',
@@ -2564,17 +2706,23 @@
         setTimeout(function () { el.remove(); }, 3200);
       }
 
-      function openModal(title, bodyHtml, footHtml, wide) {
+      let modalCleanupFn = null;
+      let openColPickerKey = null;
+
+      function openModal(title, bodyHtml, footHtml, wide, onClose) {
+        if (modalCleanupFn) { const prev = modalCleanupFn; modalCleanupFn = null; prev(); }
         const root = document.getElementById('modalRoot');
         const box = document.getElementById('modalBox');
         box.classList.toggle('wide', Boolean(wide));
         document.getElementById('modalTitle').textContent = title;
         document.getElementById('modalBody').innerHTML = bodyHtml;
         document.getElementById('modalFoot').innerHTML = footHtml || '';
+        modalCleanupFn = typeof onClose === 'function' ? onClose : null;
         root.classList.remove('hidden');
       }
 
       function closeModal() {
+        if (modalCleanupFn) { const fn = modalCleanupFn; modalCleanupFn = null; try { fn(); } catch (_) {} }
         document.getElementById('modalRoot').classList.add('hidden');
         document.getElementById('modalBody').innerHTML = '';
         document.getElementById('modalFoot').innerHTML = '';
@@ -3143,6 +3291,341 @@
         }
       }
 
+      const COLUMN_DEFS = {
+        transactions: [
+          { key: 'date', labelKey: 'colDate' },
+          { key: 'type', labelKey: 'colType' },
+          { key: 'category', labelKey: 'colCategory' },
+          { key: 'title', labelKey: 'colTitleOnly' },
+          { key: 'details', labelKey: 'colDetails' },
+          { key: 'location', labelKey: 'colLoc' },
+          { key: 'amount', labelKey: 'colAmount' },
+          { key: 'attachments', labelKey: 'attachments' },
+          { key: 'actions', labelKey: 'colActions' }
+        ],
+        analytics: [
+          { key: 'date', labelKey: 'colDate' },
+          { key: 'type', labelKey: 'colType' },
+          { key: 'category', labelKey: 'colCategory' },
+          { key: 'title', labelKey: 'colTitleOnly' },
+          { key: 'details', labelKey: 'colDetails' },
+          { key: 'location', labelKey: 'colLoc' },
+          { key: 'amount', labelKey: 'colAmount' }
+        ],
+        search: [
+          { key: 'date', labelKey: 'colDate' },
+          { key: 'title', labelKey: 'colTitleOnly' },
+          { key: 'details', labelKey: 'colDetails' },
+          { key: 'category', labelKey: 'colCategory' },
+          { key: 'location', labelKey: 'colLoc' },
+          { key: 'fileMatch', labelKey: 'colFileMatch' },
+          { key: 'amount', labelKey: 'colAmount' },
+          { key: 'actions', labelKey: 'colActions' }
+        ],
+        export: [
+          { key: 'date', labelKey: 'colDate' },
+          { key: 'title', labelKey: 'colTitleOnly' },
+          { key: 'details', labelKey: 'colDetails' },
+          { key: 'category', labelKey: 'colCategory' },
+          { key: 'type', labelKey: 'colType' },
+          { key: 'location', labelKey: 'colLoc' },
+          { key: 'attachments', labelKey: 'attachments' },
+          { key: 'amount', labelKey: 'colAmount' }
+        ],
+        audit: [
+          { key: 'timestamp', labelKey: 'colTimestamp' },
+          { key: 'actor', labelKey: 'colActor' },
+          { key: 'action', labelKey: 'colAction' },
+          { key: 'details', labelKey: 'colDetails' },
+          { key: 'before', labelKey: 'colBefore' },
+          { key: 'after', labelKey: 'colAfter' }
+        ]
+      };
+
+      function getVisibleCols(tabKey) {
+        const defs = COLUMN_DEFS[tabKey] || [];
+        const allowed = defs.map(function (d) { return d.key; });
+        const savedMap = (state && state.settings && state.settings.visibleColumns) || {};
+        return C.normalizeVisibleColumns(savedMap[tabKey], allowed);
+      }
+
+      function isColVisible(tabKey, colKey) {
+        return getVisibleCols(tabKey).indexOf(colKey) !== -1;
+      }
+
+      function renderColPicker(tabKey) {
+        const defs = COLUMN_DEFS[tabKey] || [];
+        const vis = new Set(getVisibleCols(tabKey));
+        const isOpen = openColPickerKey === tabKey;
+        return '<div class="col-picker-wrap no-print" data-cp-wrap="' + tabKey + '">' +
+          '<button type="button" class="btn btn-xs" data-cp-toggle="' + tabKey + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">⚙ ' + C.escapeHtml(t('colPickerBtn')) + ' (' + vis.size + '/' + defs.length + ')</button>' +
+          (isOpen
+            ? '<div class="col-picker-menu" role="menu">' +
+                '<div class="col-picker-head"><span>' + C.escapeHtml(t('colPickerTitle')) + '</span><button type="button" class="link-btn" style="font-size:11px;" data-cp-all="' + tabKey + '">' + C.escapeHtml(t('colShowAll')) + '</button></div>' +
+                defs.map(function (d) {
+                  return '<label class="col-picker-item"><input type="checkbox" data-cp-chk="' + tabKey + '" value="' + d.key + '"' + (vis.has(d.key) ? ' checked' : '') + ' /> ' + C.escapeHtml(t(d.labelKey)) + '</label>';
+                }).join('') +
+              '</div>'
+            : '') +
+        '</div>';
+      }
+
+      function applyColPickerPlacement(tabKey) {
+        if (openColPickerKey !== tabKey) return;
+        const newWrap = document.querySelector('[data-cp-wrap="' + tabKey + '"]');
+        const newMenu = newWrap ? newWrap.querySelector('.col-picker-menu') : null;
+        if (newWrap && newMenu) {
+          const r = newWrap.getBoundingClientRect();
+          const spaceBelow = window.innerHeight - r.bottom;
+          if (spaceBelow < 290 && r.top > spaceBelow) newMenu.classList.add('open-up');
+        }
+      }
+
+      function bindColPicker(sec, tabKey, onRerender) {
+        const tgl = sec.querySelector('[data-cp-toggle="' + tabKey + '"]');
+        if (tgl) tgl.onclick = function (e) {
+          e.stopPropagation();
+          openColPickerKey = openColPickerKey === tabKey ? null : tabKey;
+          onRerender();
+          applyColPickerPlacement(tabKey);
+        };
+        const allBtn = sec.querySelector('[data-cp-all="' + tabKey + '"]');
+        if (allBtn) allBtn.onclick = function (e) {
+          e.stopPropagation();
+          if (!state.settings.visibleColumns || typeof state.settings.visibleColumns !== 'object') state.settings.visibleColumns = {};
+          state.settings.visibleColumns[tabKey] = (COLUMN_DEFS[tabKey] || []).map(function (d) { return d.key; });
+          persist();
+          onRerender();
+          applyColPickerPlacement(tabKey);
+        };
+        sec.querySelectorAll('[data-cp-chk="' + tabKey + '"]').forEach(function (chk) {
+          chk.onchange = function (e) {
+            e.stopPropagation();
+            const key = chk.value;
+            let cur = getVisibleCols(tabKey).slice();
+            if (chk.checked) {
+              if (cur.indexOf(key) === -1) cur.push(key);
+            } else {
+              if (cur.length <= 1) { chk.checked = true; return; }
+              cur = cur.filter(function (k) { return k !== key; });
+            }
+            if (!state.settings.visibleColumns || typeof state.settings.visibleColumns !== 'object') state.settings.visibleColumns = {};
+            state.settings.visibleColumns[tabKey] = cur;
+            persist();
+            onRerender();
+            applyColPickerPlacement(tabKey);
+          };
+        });
+      }
+
+      function renderLocationCell(tx, queryOpt) {
+        const loc = tx && tx.location;
+        if (!loc || (!loc.place && loc.lat == null)) return '<span class="meta-line">—</span>';
+        const q = String(queryOpt || '').trim();
+        const placeHtml = loc.place ? '<div>' + (q ? highlightSafe(loc.place, q) : C.escapeHtml(loc.place)) + '</div>' : '';
+        if (loc.lat != null && loc.lng != null && isFinite(Number(loc.lat)) && isFinite(Number(loc.lng))) {
+          const latNum = Number(loc.lat);
+          const lngNum = Number(loc.lng);
+          const label = latNum + ', ' + lngNum;
+          const action = (state && state.settings && state.settings.coordClickAction) || 'new_tab';
+          if (action === 'in_app_map') {
+            return placeHtml + '<div><button type="button" class="coord-link" data-jump-lat="' + latNum + '" data-jump-lng="' + lngNum + '" data-jump-place="' + C.escapeHtml(loc.place || '') + '" title="' + C.escapeHtml(t('coordClickInApp')) + '">📍 ' + C.escapeHtml(label) + '</button></div>';
+          }
+          const href = C.safeUrl('https://www.google.com/maps?q=' + encodeURIComponent(latNum + ',' + lngNum));
+          return placeHtml + '<div><a class="coord-link" href="' + href + '" target="_blank" rel="noopener noreferrer" title="' + C.escapeHtml(t('coordClickNewTab')) + '">↗ ' + C.escapeHtml(label) + '</a></div>';
+        }
+        return placeHtml || '<span class="meta-line">—</span>';
+      }
+
+      function bindJumpCoords(container) {
+        if (!container) return;
+        container.querySelectorAll('[data-jump-lat]').forEach(function (btn) {
+          btn.onclick = async function () {
+            const lat = Number(btn.getAttribute('data-jump-lat'));
+            const lng = Number(btn.getAttribute('data-jump-lng'));
+            const place = btn.getAttribute('data-jump-place') || '';
+            if (!isFinite(lat) || !isFinite(lng)) return;
+            txForm.lat = lat;
+            txForm.lng = lng;
+            if (place) txForm.place = place;
+            txForm.mapsUrl = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+            if (activeTab !== 'transactions') {
+              switchTab('transactions');
+            } else {
+              const urlEl = document.getElementById('txMapsUrl');
+              if (urlEl) urlEl.value = txForm.mapsUrl;
+              const placeEl = document.getElementById('txPlace');
+              if (placeEl && place) placeEl.value = place;
+              const readEl = document.getElementById('txCoordsReadout');
+              if (readEl) readEl.textContent = 'Lat: ' + lat + ', Lng: ' + lng;
+              if (getActiveMapsKey()) await mountMapInTransactions();
+              else renderTransactionsTab();
+            }
+            setTimeout(function () {
+              const box = document.getElementById('simMapBox');
+              if (box) {
+                box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                box.classList.add('pin-pulse');
+                setTimeout(function () { box.classList.remove('pin-pulse'); }, 1500);
+              }
+              if (gmpState.map) {
+                gmpState.map.panTo({ lat: lat, lng: lng });
+                gmpState.map.setZoom(16);
+                syncMarkerOnRealMap(lat, lng, false);
+              }
+              toast(t('mapJumpedToast'), 'success');
+            }, 120);
+          };
+        });
+      }
+
+      async function openExpandedMapPicker() {
+        const snapshot = {
+          lat: txForm.lat,
+          lng: txForm.lng,
+          place: txForm.place,
+          mapsUrl: txForm.mapsUrl
+        };
+        let confirmed = false;
+        const hasKey = Boolean(getActiveMapsKey());
+        const bodyHtml =
+          '<div class="place-ac-wrap" style="margin-bottom:10px;">' +
+            '<input id="expMapSearch" class="input" autocomplete="off" placeholder="' + C.escapeHtml(t('placePlaceholder')) + '" value="' + C.escapeHtml(txForm.place || '') + '" />' +
+            '<div id="expPlaceAcList" class="place-ac-list hidden" role="listbox"></div>' +
+          '</div>' +
+          '<div id="expandedMapSlot" class="expanded-map-slot">' + (!hasKey ? renderSimulatedMapSvg(txForm.lat, txForm.lng) : '') + '</div>' +
+          '<div class="between" style="margin-top:8px;">' +
+            '<span id="expCoordsReadout" class="meta-line tabular" style="margin:0;">' + (txForm.lat != null ? 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng : '—') + '</span>' +
+            '<span class="meta-line" style="margin:0;">' + C.escapeHtml(hasKey ? t('mapPinHintLive') : t('mapHint')) + '</span>' +
+          '</div>';
+        const footHtml =
+          '<button type="button" class="btn" id="expMapCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
+          '<button type="button" class="btn btn-primary" id="expMapConfirm">' + C.escapeHtml(t('mapConfirmPosBtn')) + '</button>';
+
+        openModal(t('mapPickerTitle'), bodyHtml, footHtml, true, function () {
+          if (!confirmed) {
+            txForm.lat = snapshot.lat;
+            txForm.lng = snapshot.lng;
+            txForm.place = snapshot.place;
+            txForm.mapsUrl = snapshot.mapsUrl;
+          }
+          const origSlot = document.getElementById('simMapBox');
+          if (origSlot && gmpState.mapDiv && hasKey) {
+            origSlot.innerHTML = '';
+            origSlot.appendChild(gmpState.mapDiv);
+            if (window.google && window.google.maps && window.google.maps.event && gmpState.map) {
+              window.google.maps.event.trigger(gmpState.map, 'resize');
+            }
+            syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
+          } else if (origSlot && !hasKey) {
+            origSlot.innerHTML = renderSimulatedMapSvg(txForm.lat, txForm.lng) + '<button type="button" class="map-fallback-note" id="btnOpenMapsKeySetting">' + C.escapeHtml(t('mapSetupBtn')) + '</button>';
+            const openKeyBtn = document.getElementById('btnOpenMapsKeySetting');
+            if (openKeyBtn) openKeyBtn.onclick = function (e) {
+              e.stopPropagation();
+              switchTab('settings');
+            };
+          }
+          const urlEl = document.getElementById('txMapsUrl');
+          if (urlEl) urlEl.value = txForm.mapsUrl || '';
+          const placeEl = document.getElementById('txPlace');
+          if (placeEl) placeEl.value = txForm.place || '';
+          const readEl = document.getElementById('txCoordsReadout');
+          if (readEl) readEl.textContent = txForm.lat != null ? ('Lat: ' + txForm.lat + ', Lng: ' + txForm.lng) : '—';
+        });
+
+        const expSlot = document.getElementById('expandedMapSlot');
+        if (hasKey && expSlot) {
+          const ok = await ensureGoogleMapsLoaded(getActiveMapsKey());
+          if (ok && gmpState.mapDiv && document.getElementById('expandedMapSlot')) {
+            if (!gmpState.map) await mountMapInTransactions();
+            const liveExp = document.getElementById('expandedMapSlot');
+            if (liveExp && gmpState.mapDiv) {
+              liveExp.innerHTML = '';
+              liveExp.appendChild(gmpState.mapDiv);
+              if (window.google && window.google.maps && window.google.maps.event && gmpState.map) {
+                window.google.maps.event.trigger(gmpState.map, 'resize');
+              }
+              syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
+            }
+          }
+        } else if (expSlot && isAdmin()) {
+          expSlot.onclick = function (e) {
+            const rect = expSlot.getBoundingClientRect();
+            const rx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            const ry = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+            txForm.lng = Number((100.46 + rx * (100.62 - 100.46)).toFixed(6));
+            txForm.lat = Number((13.84 - ry * (13.84 - 13.68)).toFixed(6));
+            txForm.mapsUrl = 'https://www.google.com/maps?q=' + txForm.lat + ',' + txForm.lng;
+            expSlot.innerHTML = renderSimulatedMapSvg(txForm.lat, txForm.lng);
+            const rEl = document.getElementById('expCoordsReadout');
+            if (rEl) rEl.textContent = 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng;
+          };
+        }
+
+        const expSearch = document.getElementById('expMapSearch');
+        const expList = document.getElementById('expPlaceAcList');
+        if (expSearch && expList) {
+          expSearch.oninput = function () {
+            txForm.place = expSearch.value;
+            const q = expSearch.value.trim();
+            if (!getActiveMapsKey() || gmpState.failed || q.length < 2) {
+              renderPlaceSuggestions(expList, []);
+              return;
+            }
+            if (gmpState.placeDebounce) clearTimeout(gmpState.placeDebounce);
+            gmpState.placeDebounce = setTimeout(async function () {
+              const ok = await ensureGoogleMapsLoaded(getActiveMapsKey());
+              if (!ok || !gmpState.placesLib || !gmpState.placesLib.AutocompleteSuggestion) return;
+              try {
+                if (!gmpState.sessionToken && gmpState.placesLib.AutocompleteSessionToken) {
+                  gmpState.sessionToken = new gmpState.placesLib.AutocompleteSessionToken();
+                }
+                const resp = await gmpState.placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+                  input: q,
+                  sessionToken: gmpState.sessionToken,
+                  includedRegionCodes: ['th'],
+                  language: state.settings.lang === 'en' ? 'en' : 'th',
+                  origin: { lat: txForm.lat != null ? Number(txForm.lat) : 13.7462, lng: txForm.lng != null ? Number(txForm.lng) : 100.5347 },
+                  internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio']
+                });
+                const list = (resp && resp.suggestions) || [];
+                renderPlaceSuggestions(expList, list.length ? list.slice(0, 6) : [{ message: t('mapPlaceNoResult') }], async function (item) {
+                  if (!item || !item.placePrediction) return;
+                  const place = item.placePrediction.toPlace();
+                  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+                  const name = (place.displayName && (place.displayName.text || place.displayName)) || q;
+                  txForm.place = name;
+                  expSearch.value = name;
+                  if (place.location) {
+                    txForm.lat = Number(place.location.lat().toFixed(6));
+                    txForm.lng = Number(place.location.lng().toFixed(6));
+                    txForm.mapsUrl = 'https://www.google.com/maps?q=' + txForm.lat + ',' + txForm.lng;
+                    syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
+                    const rEl = document.getElementById('expCoordsReadout');
+                    if (rEl) rEl.textContent = 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng;
+                  }
+                  if (gmpState.placesLib.AutocompleteSessionToken) {
+                    gmpState.sessionToken = new gmpState.placesLib.AutocompleteSessionToken();
+                  }
+                  renderPlaceSuggestions(expList, []);
+                });
+              } catch (_) {
+                renderPlaceSuggestions(expList, []);
+              }
+            }, 320);
+          };
+        }
+
+        const cBtn = document.getElementById('expMapCancel');
+        if (cBtn) cBtn.onclick = function () { confirmed = false; closeModal(); };
+        const okBtn = document.getElementById('expMapConfirm');
+        if (okBtn) okBtn.onclick = function () {
+          confirmed = true;
+          closeModal();
+          toast(t('mapConfirmPosBtn'), 'success');
+        };
+      }
+
       async function mountMapInTransactions() {
         const slot = document.getElementById('simMapBox');
         if (!slot) return;
@@ -3200,6 +3683,8 @@
             if (urlEl) urlEl.value = txForm.mapsUrl;
             const readEl = document.getElementById('txCoordsReadout');
             if (readEl) readEl.textContent = 'Lat: ' + lat + ', Lng: ' + lng;
+            const expReadEl = document.getElementById('expCoordsReadout');
+            if (expReadEl) expReadEl.textContent = 'Lat: ' + lat + ', Lng: ' + lng;
           });
         }
         applyMapTypeAndLayers();
@@ -3372,35 +3857,36 @@
         const batchTotalVal = (Number(txForm.amount) || 0) * Math.max(1, Number(txForm.daysCount) || 1);
         const sortMark = function (k) { return txSort.key === k ? (txSort.dir === 'asc' ? ' ▲' : ' ▼') : ''; };
 
+        const txCols = getVisibleCols('transactions');
+        const hasTxCol = function (k) { return txCols.indexOf(k) !== -1; };
+        const txColSpan = 1 + txCols.length;
         const rowsHtml = pInfo.slice.length === 0
-          ? '<tr><td colspan="6" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          ? '<tr><td colspan="' + txColSpan + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (tx) {
               const checked = selectedIds.has(tx.id) ? ' checked' : '';
-              const locText = tx.location
-                ? [tx.location.place, (tx.location.lat != null ? tx.location.lat + ', ' + tx.location.lng : '')].filter(Boolean).join(' · ')
-                : '—';
               const hasAtt = tx.attachments && tx.attachments.length > 0;
               const sign = tx.type === 'income' ? '+' : '-';
               const typeLabel = tx.type === 'income' ? t('income') : t('expense');
-              return '<tr>' +
-                '<td class="no-print"><input type="checkbox" class="tx-chk" data-id="' + C.escapeHtml(tx.id) + '"' + checked + (!canEdit ? ' disabled' : '') + ' aria-label="Select ' + C.escapeHtml(tx.title) + '" /></td>' +
-                '<td class="tabular" style="white-space:nowrap;"><div>' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '</div><div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>' +
-                '<td><div><strong>' + C.escapeHtml(tx.title) + '</strong></div>' +
-                  '<div class="meta-line">' + C.escapeHtml(typeLabel) + ' · ' + C.escapeHtml(tx.category) +
-                  (tx.batchId ? ' · Batch: ' + C.escapeHtml(tx.batchId) : '') + '</div></td>' +
-                '<td style="max-width:220px;word-break:break-word;">' + C.escapeHtml(locText) + '</td>' +
-                '<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + sign + C.formatMoney(tx.amount, lang) + '</td>' +
-                '<td class="no-print" style="white-space:nowrap;">' +
-                  '<div class="row" style="gap:8px;">' +
-                  (hasAtt ? '<button type="button" class="link-btn" data-act="att" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('viewFile')) + ' (' + tx.attachments.length + ')</button>' : '') +
-                  (canEdit
-                    ? '<button type="button" class="link-btn" data-act="dup" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('duplicate')) + '</button>' +
-                      '<button type="button" class="link-btn" data-act="edit" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('edit')) + '</button>' +
-                      '<button type="button" class="link-btn danger" data-act="del" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('del')) + '</button>' +
-                      (tx.batchId ? '<button type="button" class="link-btn danger" data-act="delBatch" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('delBatch')) + '</button>' : '')
-                    : '') +
-                  '</div></td>' +
-              '</tr>';
+              const qStr = (txFilter.itemQuery || '').trim();
+              const cells = ['<td class="no-print"><input type="checkbox" class="tx-chk" data-id="' + C.escapeHtml(tx.id) + '"' + checked + (!canEdit ? ' disabled' : '') + ' aria-label="Select ' + C.escapeHtml(tx.title) + '" /></td>'];
+              if (hasTxCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;"><div>' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '</div><div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
+              if (hasTxCol('type')) cells.push('<td style="white-space:nowrap;">' + C.escapeHtml(typeLabel) + '</td>');
+              if (hasTxCol('category')) cells.push('<td>' + (qStr ? highlightSafe(tx.category, qStr) : C.escapeHtml(tx.category)) + '</td>');
+              if (hasTxCol('title')) cells.push('<td><div><strong>' + (qStr ? highlightSafe(tx.title, qStr) : C.escapeHtml(tx.title)) + '</strong></div>' + (tx.batchId ? '<div class="meta-line">Batch: ' + C.escapeHtml(tx.batchId) + '</div>' : '') + '</td>');
+              if (hasTxCol('details')) cells.push('<td class="details-cell">' + (tx.details ? (qStr ? highlightSafe(tx.details, qStr) : C.escapeHtml(tx.details)) : '<span class="meta-line">—</span>') + '</td>');
+              if (hasTxCol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, qStr) + '</td>');
+              if (hasTxCol('amount')) cells.push('<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + sign + C.formatMoney(tx.amount, lang) + '</td>');
+              if (hasTxCol('attachments')) cells.push('<td>' + (hasAtt ? '<button type="button" class="link-btn" data-act="att" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('viewFile')) + ' (' + tx.attachments.length + ')</button>' : '<span class="meta-line">—</span>') + '</td>');
+              if (hasTxCol('actions')) cells.push('<td class="no-print" style="white-space:nowrap;"><div class="row" style="gap:8px;">' +
+                (hasAtt && !hasTxCol('attachments') ? '<button type="button" class="link-btn" data-act="att" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('viewFile')) + ' (' + tx.attachments.length + ')</button>' : '') +
+                (canEdit
+                  ? '<button type="button" class="link-btn" data-act="dup" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('duplicate')) + '</button>' +
+                    '<button type="button" class="link-btn" data-act="edit" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('edit')) + '</button>' +
+                    '<button type="button" class="link-btn danger" data-act="del" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('del')) + '</button>' +
+                    (tx.batchId ? '<button type="button" class="link-btn danger" data-act="delBatch" data-id="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('delBatch')) + '</button>' : '')
+                  : '') +
+                '</div></td>');
+              return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
         sec.innerHTML = datalistHtml +
@@ -3438,6 +3924,8 @@
                 '<div class="col-12 ac-wrap"><label class="label" for="txTitle">' + C.escapeHtml(t('itemTitle')) + '</label>' +
                   '<input id="txTitle" class="input" type="text" required autocomplete="off" list="txTitlesDatalist" value="' + C.escapeHtml(txForm.title) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
                   '<div id="typoHintBox"></div></div>' +
+                '<div class="col-12"><label class="label" for="txDetails">' + C.escapeHtml(t('detailsLabel')) + '</label>' +
+                  '<input id="txDetails" class="input" type="text" autocomplete="off" placeholder="' + C.escapeHtml(t('detailsPlaceholder')) + '" value="' + C.escapeHtml(txForm.details || '') + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
               '</div>' +
 
               '<hr class="divider" />' +
@@ -3476,7 +3964,7 @@
                   '</div>' +
                 '</div>' +
                 '<div class="col-6">' +
-                  '<div class="map-box" id="simMapBox">' + renderSimulatedMapSvg(txForm.lat, txForm.lng) +
+                  '<div class="map-box" id="simMapBox" style="--map-height:' + C.clampMapHeight(state.settings.mapHeight) + 'px;">' + renderSimulatedMapSvg(txForm.lat, txForm.lng) +
                     (!getActiveMapsKey() ? '<button type="button" class="map-fallback-note" id="btnOpenMapsKeySetting">' + C.escapeHtml(t('mapSetupBtn')) + '</button>' : '') +
                   '</div>' +
                   '<div id="mapLayersBar" class="map-layers-bar' + (!getActiveMapsKey() ? ' hidden' : '') + '">' +
@@ -3494,7 +3982,10 @@
                       '<button type="button" class="map-chip" data-map-layer="bicycling">' + C.escapeHtml(t('mapLayerBicycling')) + '</button>' +
                     '</div>' +
                   '</div>' +
-                  '<div class="map-caption"><span id="mapCaptionHint">' + C.escapeHtml(getActiveMapsKey() ? t('mapPinHintLive') : t('mapHint')) + '</span></div>' +
+                  '<div class="map-caption">' +
+                    '<span id="mapCaptionHint">' + C.escapeHtml(getActiveMapsKey() ? t('mapPinHintLive') : t('mapHint')) + '</span>' +
+                    '<button type="button" class="btn btn-xs" id="btnExpandMap">⤢ ' + C.escapeHtml(t('mapExpandBtn')) + '</button>' +
+                  '</div>' +
                 '</div>' +
               '</div>' +
 
@@ -3527,16 +4018,21 @@
                     '<button type="button" class="btn btn-xs" id="btnBulkDup">' + C.escapeHtml(t('bulkDup')) + '</button>' +
                     '<button type="button" class="btn btn-xs btn-danger" id="btnBulkDel">' + C.escapeHtml(t('bulkDel')) + '</button>'
                   : '') +
+                renderColPicker('transactions') +
               '</div>' +
             '</div>' +
             '<div class="table-wrap"><table>' +
               '<thead><tr>' +
                 '<th class="no-print" style="width:36px;"><input type="checkbox" id="txSelectAll"' + (!canEdit ? ' disabled' : '') + ' aria-label="Select all" /></th>' +
-                '<th class="sortable" data-sort="date">' + C.escapeHtml(t('colDate')) + sortMark('date') + '</th>' +
-                '<th class="sortable" data-sort="title">' + C.escapeHtml(t('colItem')) + sortMark('title') + '</th>' +
-                '<th class="sortable" data-sort="location">' + C.escapeHtml(t('colLoc')) + sortMark('location') + '</th>' +
-                '<th class="sortable num" data-sort="amount">' + C.escapeHtml(t('colAmount')) + sortMark('amount') + '</th>' +
-                '<th class="no-print">' + C.escapeHtml(t('colActions')) + '</th>' +
+                (hasTxCol('date') ? '<th class="sortable" data-sort="date">' + C.escapeHtml(t('colDate')) + sortMark('date') + '</th>' : '') +
+                (hasTxCol('type') ? '<th>' + C.escapeHtml(t('colType')) + '</th>' : '') +
+                (hasTxCol('category') ? '<th>' + C.escapeHtml(t('colCategory')) + '</th>' : '') +
+                (hasTxCol('title') ? '<th class="sortable" data-sort="title">' + C.escapeHtml(t('colTitleOnly')) + sortMark('title') + '</th>' : '') +
+                (hasTxCol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
+                (hasTxCol('location') ? '<th class="sortable" data-sort="location">' + C.escapeHtml(t('colLoc')) + sortMark('location') + '</th>' : '') +
+                (hasTxCol('amount') ? '<th class="sortable num" data-sort="amount">' + C.escapeHtml(t('colAmount')) + sortMark('amount') + '</th>' : '') +
+                (hasTxCol('attachments') ? '<th>' + C.escapeHtml(t('attachments')) + '</th>' : '') +
+                (hasTxCol('actions') ? '<th class="no-print">' + C.escapeHtml(t('colActions')) + '</th>' : '') +
               '</tr></thead>' +
               '<tbody>' + rowsHtml + '</tbody>' +
             '</table></div>' +
@@ -3737,6 +4233,21 @@
           };
         }
 
+        const detailsIn = document.getElementById('txDetails');
+        if (detailsIn) detailsIn.oninput = function () { txForm.details = detailsIn.value; };
+        const expMapBtn = document.getElementById('btnExpandMap');
+        if (expMapBtn) expMapBtn.onclick = function () { openExpandedMapPicker(); };
+        bindColPicker(sec, 'transactions', renderTransactionsTab);
+        bindJumpCoords(sec);
+        if (mapBox) {
+          mapBox.addEventListener('mouseup', function () {
+            const h = Math.round(mapBox.getBoundingClientRect().height);
+            if (isFinite(h) && h >= 180 && h <= 620 && Math.abs(h - C.clampMapHeight(state.settings.mapHeight)) > 12) {
+              state.settings.mapHeight = h;
+              persist();
+            }
+          });
+        }
         const genRec = document.getElementById('btnGenReceipt');
         if (genRec) genRec.onclick = async function () {
           const amt = Number(txForm.amount) || 140;
@@ -3807,7 +4318,8 @@
               const before = Object.assign({}, state.transactions[idx]);
               state.transactions[idx] = Object.assign({}, before, {
                 type: txForm.type, category: txForm.category, amount: amount,
-                title: txForm.title.trim(), date: txForm.date, time: txForm.time || '',
+                title: txForm.title.trim(), details: (txForm.details || '').trim(),
+                date: txForm.date, time: txForm.time || '',
                 units: txForm.units.slice(), location: loc, attachments: atts
               });
               pushAudit('TX_UPDATE', before, state.transactions[idx]);
@@ -3822,7 +4334,8 @@
               const dStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
               const tx = {
                 id: 'tx-' + Date.now() + '-' + i, date: dStr, time: txForm.time || '',
-                type: txForm.type, category: txForm.category, title: txForm.title.trim(), amount: amount,
+                type: txForm.type, category: txForm.category, title: txForm.title.trim(),
+                details: (txForm.details || '').trim(), amount: amount,
                 units: txForm.units.slice(), location: loc, batchId: batchId, deleted: false,
                 attachments: i === 0 ? atts : [],
                 createdBy: currentUser().username, createdAt: new Date().toISOString()
@@ -3835,7 +4348,8 @@
           } else {
             const tx = {
               id: 'tx-' + Date.now(), date: txForm.date, time: txForm.time || '',
-              type: txForm.type, category: txForm.category, title: txForm.title.trim(), amount: amount,
+              type: txForm.type, category: txForm.category, title: txForm.title.trim(),
+              details: (txForm.details || '').trim(), amount: amount,
               units: txForm.units.slice(), location: loc, batchId: null, deleted: false,
               attachments: atts, createdBy: currentUser().username, createdAt: new Date().toISOString()
             };
@@ -3918,7 +4432,7 @@
               }
               txForm = {
                 editingId: tx.id, type: tx.type, category: tx.category, amount: tx.amount,
-                title: tx.title, baseTitle: baseTitle, date: tx.date, time: tx.time || '',
+                title: tx.title, details: tx.details || '', baseTitle: baseTitle, date: tx.date, time: tx.time || '',
                 units: unitCopy,
                 place: (tx.location && tx.location.place) || '',
                 lat: (tx.location && tx.location.lat != null) ? tx.location.lat : null,
@@ -4160,6 +4674,23 @@
                 '</div></div>';
             }).join('');
 
+        const anCols = getVisibleCols('analytics');
+        const hasAnCol = function (k) { return anCols.indexOf(k) !== -1; };
+        const anQuery = (anFilter.itemQuery || '').trim();
+        const anEntryRows = filtered.length === 0
+          ? '<tr><td colspan="' + anCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          : filtered.slice(0, 50).map(function (tx) {
+              const cells = [];
+              if (hasAnCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '<div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
+              if (hasAnCol('type')) cells.push('<td>' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</td>');
+              if (hasAnCol('category')) cells.push('<td>' + (anQuery ? highlightSafe(tx.category, anQuery) : C.escapeHtml(tx.category)) + '</td>');
+              if (hasAnCol('title')) cells.push('<td><strong>' + (anQuery ? highlightSafe(tx.title, anQuery) : C.escapeHtml(tx.title)) + '</strong></td>');
+              if (hasAnCol('details')) cells.push('<td class="details-cell">' + (tx.details ? (anQuery ? highlightSafe(tx.details, anQuery) : C.escapeHtml(tx.details)) : '<span class="meta-line">—</span>') + '</td>');
+              if (hasAnCol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, anQuery) + '</td>');
+              if (hasAnCol('amount')) cells.push('<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
+              return '<tr>' + cells.join('') + '</tr>';
+            }).join('');
+
         sec.innerHTML =
           '<div class="kpi-grid">' +
             '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('income')) + '</div><div class="kpi-value income tabular">+' + C.formatMoney(kpi.income, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
@@ -4188,8 +4719,22 @@
             '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('dailyCompare')) + '</h3></div>' +
             dailyHtml +
             renderPager('an', pInfo) +
+          '</div>' +
+          '<div class="panel">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('summaryEntriesTitle')) + ' (' + filtered.length + ')</h3>' + renderColPicker('analytics') + '</div>' +
+            '<div class="table-wrap"><table><thead><tr>' +
+              (hasAnCol('date') ? '<th>' + C.escapeHtml(t('colDate')) + '</th>' : '') +
+              (hasAnCol('type') ? '<th>' + C.escapeHtml(t('colType')) + '</th>' : '') +
+              (hasAnCol('category') ? '<th>' + C.escapeHtml(t('colCategory')) + '</th>' : '') +
+              (hasAnCol('title') ? '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' : '') +
+              (hasAnCol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
+              (hasAnCol('location') ? '<th>' + C.escapeHtml(t('colLoc')) + '</th>' : '') +
+              (hasAnCol('amount') ? '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' : '') +
+            '</tr></thead><tbody>' + anEntryRows + '</tbody></table></div>' +
           '</div>';
 
+        bindColPicker(sec, 'analytics', renderAnalyticsTab);
+        bindJumpCoords(sec);
         bindFilterBar('an', anFilter, function (keepFocus) {
           anPage.page = 1;
           renderAnalyticsTab();
@@ -4233,7 +4778,7 @@
           if (searchState.scope === 'ocr') return atts.some(function (a) { return String(a.ocrText || '').toLowerCase().includes(q); });
           if (searchState.scope === 'aitag') return atts.some(function (a) { return String(a.aiTag || '').toLowerCase().includes(q); });
           const hay = [
-            tx.title, tx.category,
+            tx.title, tx.details || '', tx.category,
             (tx.location && tx.location.place) || '',
             atts.map(function (a) { return [a.name, a.aiTag, a.ocrText, a.drivePath].join(' '); }).join(' ')
           ].join(' ').toLowerCase();
@@ -4242,31 +4787,37 @@
         const pInfo = C.paginate(matches, searchState.page, searchState.pageSize);
         searchState.page = pInfo.page;
         const quickWords = ['ใบเสร็จ', 'TAX ID', 'กาแฟ', 'กระดาษ', 'BTS', 'โทนสว่าง'];
+        const sCols = getVisibleCols('search');
+        const hasSCol = function (k) { return sCols.indexOf(k) !== -1; };
 
         const rows = pInfo.slice.length === 0
-          ? '<tr><td colspan="5" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          ? '<tr><td colspan="' + sCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (tx) {
               const atts = tx.attachments || [];
               const aiTags = atts.map(function (a) { return a.aiTag; }).filter(Boolean).join(' · ');
               const ocrs = atts.map(function (a) { return a.ocrText; }).filter(Boolean).join(' | ');
               const fnames = atts.map(function (a) { return a.name; }).filter(Boolean).join(', ');
-              return '<tr>' +
-                '<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '<div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>' +
-                '<td><strong>' + highlightSafe(tx.title, searchState.query.trim()) + '</strong><div class="meta-line">' + highlightSafe(tx.category, searchState.query.trim()) + (tx.location && tx.location.place ? ' · ' + highlightSafe(tx.location.place, searchState.query.trim()) : '') + '</div></td>' +
-                '<td style="max-width:340px;word-break:break-word;">' +
-                  (fnames ? '<div><strong>File:</strong> ' + highlightSafe(fnames, searchState.query.trim()) + '</div>' : '') +
-                  (aiTags ? '<div class="meta-line"><strong>AI Tag:</strong> ' + highlightSafe(aiTags, searchState.query.trim()) + '</div>' : '') +
-                  (ocrs ? '<div class="meta-line"><strong>OCR:</strong> ' + highlightSafe(ocrs, searchState.query.trim()) + '</div>' : '') +
-                  (!fnames && !aiTags && !ocrs ? '<span class="meta-line">—</span>' : '') +
-                '</td>' +
-                '<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>' +
-                '<td class="no-print">' + (atts.length ? '<button type="button" class="link-btn" data-s-att="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('viewFile')) + '</button>' : '—') + '</td>' +
-              '</tr>';
+              const cells = [];
+              const qRaw = searchState.query.trim();
+              if (hasSCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + '<div class="meta-line">' + C.escapeHtml(tx.time || '--:--') + '</div></td>');
+              if (hasSCol('title')) cells.push('<td><strong>' + highlightSafe(tx.title, qRaw) + '</strong></td>');
+              if (hasSCol('details')) cells.push('<td class="details-cell">' + (tx.details ? highlightSafe(tx.details, qRaw) : '<span class="meta-line">—</span>') + '</td>');
+              if (hasSCol('category')) cells.push('<td>' + highlightSafe(tx.category, qRaw) + '</td>');
+              if (hasSCol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, qRaw) + '</td>');
+              if (hasSCol('fileMatch')) cells.push('<td style="max-width:340px;word-break:break-word;">' +
+                (fnames ? '<div><strong>File:</strong> ' + highlightSafe(fnames, qRaw) + '</div>' : '') +
+                (aiTags ? '<div class="meta-line"><strong>AI Tag:</strong> ' + highlightSafe(aiTags, qRaw) + '</div>' : '') +
+                (ocrs ? '<div class="meta-line"><strong>OCR:</strong> ' + highlightSafe(ocrs, qRaw) + '</div>' : '') +
+                (!fnames && !aiTags && !ocrs ? '<span class="meta-line">—</span>' : '') +
+              '</td>');
+              if (hasSCol('amount')) cells.push('<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
+              if (hasSCol('actions')) cells.push('<td class="no-print">' + (atts.length ? '<button type="button" class="link-btn" data-s-att="' + C.escapeHtml(tx.id) + '">' + C.escapeHtml(t('viewFile')) + '</button>' : '—') + '</td>');
+              return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
         sec.innerHTML =
           '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(I18N[lang].tabs.search) + '</h3></div>' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(I18N[lang].tabs.search) + '</h3>' + renderColPicker('search') + '</div>' +
             '<div class="row" style="margin-bottom:10px;">' +
               '<input id="searchInput" type="search" class="input" style="flex:1;min-width:240px;" placeholder="' + C.escapeHtml(t('searchPlaceholder')) + '" value="' + C.escapeHtml(searchState.query) + '" />' +
               '<div class="segmented">' +
@@ -4283,12 +4834,23 @@
           '</div>' +
           '<div class="panel">' +
             '<div class="table-wrap"><table>' +
-              '<thead><tr><th>' + C.escapeHtml(t('colDate')) + '</th><th>' + C.escapeHtml(t('colItem')) + '</th><th>AI Tag / OCR / File</th><th class="num">' + C.escapeHtml(t('colAmount')) + '</th><th class="no-print">' + C.escapeHtml(t('colActions')) + '</th></tr></thead>' +
+              '<thead><tr>' +
+                (hasSCol('date') ? '<th>' + C.escapeHtml(t('colDate')) + '</th>' : '') +
+                (hasSCol('title') ? '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' : '') +
+                (hasSCol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
+                (hasSCol('category') ? '<th>' + C.escapeHtml(t('colCategory')) + '</th>' : '') +
+                (hasSCol('location') ? '<th>' + C.escapeHtml(t('colLoc')) + '</th>' : '') +
+                (hasSCol('fileMatch') ? '<th>' + C.escapeHtml(t('colFileMatch')) + '</th>' : '') +
+                (hasSCol('amount') ? '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' : '') +
+                (hasSCol('actions') ? '<th class="no-print">' + C.escapeHtml(t('colActions')) + '</th>' : '') +
+              '</tr></thead>' +
               '<tbody>' + rows + '</tbody>' +
             '</table></div>' +
             renderPager('search', pInfo) +
           '</div>';
 
+        bindColPicker(sec, 'search', renderSearchTab);
+        bindJumpCoords(sec);
         const inp = document.getElementById('searchInput');
         inp.oninput = function () {
           searchState.query = inp.value; searchState.page = 1;
@@ -4338,17 +4900,22 @@
           return Object.assign({}, tx, { attachments: (tx.attachments || []).map(function (a) { return { name: a.name, aiTag: a.aiTag, ocrText: a.ocrText, drivePath: a.drivePath }; }) });
         });
         const jsonStr = JSON.stringify(jsonSafe, null, 2);
+        const eCols = getVisibleCols('export');
+        const hasECol = function (k) { return eCols.indexOf(k) !== -1; };
 
         const rows = pInfo.slice.length === 0
-          ? '<tr><td colspan="5" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          ? '<tr><td colspan="' + eCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (tx) {
-              return '<tr>' +
-                '<td class="tabular">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + ' ' + C.escapeHtml(tx.time || '') + '</td>' +
-                '<td>' + C.escapeHtml(tx.title) + '</td>' +
-                '<td>' + C.escapeHtml(tx.category) + '</td>' +
-                '<td>' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</td>' +
-                '<td class="num tabular">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>' +
-              '</tr>';
+              const cells = [];
+              if (hasECol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateOnly(tx.date, lang)) + ' ' + C.escapeHtml(tx.time || '') + '</td>');
+              if (hasECol('title')) cells.push('<td>' + C.escapeHtml(tx.title) + '</td>');
+              if (hasECol('details')) cells.push('<td class="details-cell">' + C.escapeHtml(tx.details || '—') + '</td>');
+              if (hasECol('category')) cells.push('<td>' + C.escapeHtml(tx.category) + '</td>');
+              if (hasECol('type')) cells.push('<td>' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</td>');
+              if (hasECol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, '') + '</td>');
+              if (hasECol('attachments')) cells.push('<td>' + C.escapeHtml((tx.attachments || []).map(function (a) { return a.name; }).join(', ') || '—') + '</td>');
+              if (hasECol('amount')) cells.push('<td class="num tabular">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
+              return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
         sec.innerHTML =
@@ -4369,8 +4936,17 @@
             '</div>' +
           '</div>' +
           '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">Preview (' + sorted.length + ')</h3></div>' +
-            '<div class="table-wrap"><table><thead><tr><th>' + C.escapeHtml(t('colDate')) + '</th><th>' + C.escapeHtml(t('itemTitle')) + '</th><th>' + C.escapeHtml(t('category')) + '</th><th>Type</th><th class="num">' + C.escapeHtml(t('colAmount')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<div class="panel-head"><h3 class="panel-title">Preview (' + sorted.length + ')</h3>' + renderColPicker('export') + '</div>' +
+            '<div class="table-wrap"><table><thead><tr>' +
+              (hasECol('date') ? '<th>' + C.escapeHtml(t('colDate')) + '</th>' : '') +
+              (hasECol('title') ? '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' : '') +
+              (hasECol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
+              (hasECol('category') ? '<th>' + C.escapeHtml(t('colCategory')) + '</th>' : '') +
+              (hasECol('type') ? '<th>' + C.escapeHtml(t('colType')) + '</th>' : '') +
+              (hasECol('location') ? '<th>' + C.escapeHtml(t('colLoc')) + '</th>' : '') +
+              (hasECol('attachments') ? '<th>' + C.escapeHtml(t('attachments')) + '</th>' : '') +
+              (hasECol('amount') ? '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' : '') +
+            '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             renderPager('exp', pInfo) +
           '</div>' +
           '<div class="panel no-print">' +
@@ -4378,17 +4954,19 @@
             '<textarea class="textarea code-pre" readonly id="exportJsonBox" style="min-height:180px;">' + C.escapeHtml(jsonStr) + '</textarea>' +
           '</div>';
 
+        bindColPicker(sec, 'export', renderExportTab);
+        bindJumpCoords(sec);
         sec.querySelectorAll('[data-esrc]').forEach(function (b) {
           b.onclick = function () { exportState.source = b.getAttribute('data-esrc'); exportState.page = 1; renderExportTab(); };
         });
         document.getElementById('btnPrintPdf').onclick = function () { window.print(); };
         document.getElementById('btnExpXlsx').onclick = function () {
-          const xml = C.generateSpreadsheetML(sorted, state.settings.appName);
+          const xml = C.generateSpreadsheetML(sorted, state.settings.appName, eCols);
           downloadBlob(xml, 'fintrack-export-' + todayISO() + '.xlsx', 'application/vnd.ms-excel;charset=utf-8');
           pushAudit('EXPORT_XLSX', null, { count: sorted.length }); persist();
         };
         document.getElementById('btnExpCsv').onclick = function () {
-          downloadBlob(C.generateCsv(sorted), 'fintrack-export-' + todayISO() + '.csv', 'text/csv;charset=utf-8');
+          downloadBlob(C.generateCsv(sorted, eCols), 'fintrack-export-' + todayISO() + '.csv', 'text/csv;charset=utf-8');
           pushAudit('EXPORT_CSV', null, { count: sorted.length }); persist();
         };
         document.getElementById('btnExpJson').onclick = function () {
@@ -4412,30 +4990,44 @@
         const q = auditState.query.trim().toLowerCase();
         const list = state.auditLogs.filter(function (log) {
           if (!q) return true;
-          return [log.actor, log.action, JSON.stringify(log.before || {}), JSON.stringify(log.after || {})].join(' ').toLowerCase().includes(q);
+          return [log.actor, log.action, C.summarizeAuditEntry(log), JSON.stringify(log.before || {}), JSON.stringify(log.after || {})].join(' ').toLowerCase().includes(q);
         });
         const pInfo = C.paginate(list, auditState.page, auditState.pageSize);
         auditState.page = pInfo.page;
+        const aCols = getVisibleCols('audit');
+        const hasACol = function (k) { return aCols.indexOf(k) !== -1; };
         const rows = pInfo.slice.length === 0
-          ? '<tr><td colspan="5" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          ? '<tr><td colspan="' + aCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (l) {
-              return '<tr>' +
-                '<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateTime(l.timestamp, lang, state.settings.timezone)) + '</td>' +
-                '<td><strong>' + C.escapeHtml(l.actor) + '</strong></td>' +
-                '<td><code>' + C.escapeHtml(l.action) + '</code></td>' +
-                '<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.before ? JSON.stringify(l.before, null, 1) : '-') + '</pre></td>' +
-                '<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.after ? JSON.stringify(l.after, null, 1) : '-') + '</pre></td>' +
-              '</tr>';
+              const cells = [];
+              if (hasACol('timestamp')) cells.push('<td class="tabular" style="white-space:nowrap;">' + C.escapeHtml(C.formatDateTime(l.timestamp, lang, state.settings.timezone)) + '</td>');
+              if (hasACol('actor')) cells.push('<td><strong>' + C.escapeHtml(l.actor) + '</strong></td>');
+              if (hasACol('action')) cells.push('<td><code>' + C.escapeHtml(l.action) + '</code></td>');
+              if (hasACol('details')) cells.push('<td class="details-cell">' + C.escapeHtml(C.summarizeAuditEntry(l)) + '</td>');
+              if (hasACol('before')) cells.push('<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.before ? JSON.stringify(l.before, null, 1) : '-') + '</pre></td>');
+              if (hasACol('after')) cells.push('<td style="max-width:260px;"><pre class="code-pre" style="max-height:90px;">' + C.escapeHtml(l.after ? JSON.stringify(l.after, null, 1) : '-') + '</pre></td>');
+              return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
         sec.innerHTML =
           '<div class="panel">' +
             '<div class="panel-head"><div><h3 class="panel-title">' + C.escapeHtml(I18N[lang].tabs.audit) + '</h3><p class="panel-desc">' + C.escapeHtml(t('auditDesc')) + '</p></div>' +
-            '<input id="auditSearch" type="search" class="input no-print" style="max-width:260px;" placeholder="Filter actor / action..." value="' + C.escapeHtml(auditState.query) + '" /></div>' +
-            '<div class="table-wrap"><table><thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Before</th><th>After</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<div class="row no-print" style="align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">' +
+              '<input id="auditSearch" type="search" class="input" style="width:220px;max-width:100%;" placeholder="Filter actor / action / details..." value="' + C.escapeHtml(auditState.query) + '" />' +
+              renderColPicker('audit') +
+            '</div></div>' +
+            '<div class="table-wrap"><table><thead><tr>' +
+              (hasACol('timestamp') ? '<th>' + C.escapeHtml(t('colTimestamp')) + '</th>' : '') +
+              (hasACol('actor') ? '<th>' + C.escapeHtml(t('colActor')) + '</th>' : '') +
+              (hasACol('action') ? '<th>' + C.escapeHtml(t('colAction')) + '</th>' : '') +
+              (hasACol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
+              (hasACol('before') ? '<th>' + C.escapeHtml(t('colBefore')) + '</th>' : '') +
+              (hasACol('after') ? '<th>' + C.escapeHtml(t('colAfter')) + '</th>' : '') +
+            '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             renderPager('audit', pInfo) +
           '</div>';
 
+        bindColPicker(sec, 'audit', renderAuditTab);
         const ai = document.getElementById('auditSearch');
         ai.oninput = function () {
           auditState.query = ai.value; auditState.page = 1; renderAuditTab();
@@ -5145,6 +5737,14 @@
                 PALETTES.map(function (p) { return '<option value="' + p + '"' + (s.palette === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div>' +
               '<div class="col-4"><label class="label" for="setTz">' + C.escapeHtml(t('tzLabel')) + '</label><select id="setTz" class="select">' +
                 TIMEZONES.map(function (tz) { return '<option value="' + tz + '"' + (s.timezone === tz ? ' selected' : '') + '>' + tz + '</option>'; }).join('') + '</select></div>' +
+              '<div class="col-6"><label class="label" for="setMapHeight">' + C.escapeHtml(t('mapHeightLabel')) + '</label>' +
+                '<input id="setMapHeight" type="number" min="180" max="620" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
+                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapHeightHint')) + '</div></div>' +
+              '<div class="col-6"><label class="label" for="setCoordClickAction">' + C.escapeHtml(t('coordClickLabel')) + '</label>' +
+                '<select id="setCoordClickAction" class="select">' +
+                  '<option value="new_tab"' + ((s.coordClickAction || 'new_tab') === 'new_tab' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickNewTab')) + '</option>' +
+                  '<option value="in_app_map"' + (s.coordClickAction === 'in_app_map' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickInApp')) + '</option>' +
+                '</select></div>' +
               '<div class="col-12"><label class="label" for="setMapsApiKey">' + C.escapeHtml(t('mapsApiKeyLabel')) + '</label>' +
                 '<div class="row" style="flex-wrap:nowrap;">' +
                   '<input id="setMapsApiKey" type="password" class="input" value="' + C.escapeHtml(s.googleMapsApiKey || '') + '" placeholder="AIza..." autocomplete="off" />' +
@@ -5297,6 +5897,8 @@
           state.settings.palette = document.getElementById('setPalette').value;
           state.settings.timezone = document.getElementById('setTz').value;
           state.settings.googleMapsApiKey = document.getElementById('setMapsApiKey').value.trim();
+          state.settings.mapHeight = C.clampMapHeight(document.getElementById('setMapHeight').value);
+          state.settings.coordClickAction = document.getElementById('setCoordClickAction').value === 'in_app_map' ? 'in_app_map' : 'new_tab';
           state.settings.geminiApiKey = document.getElementById('setApiKey').value.trim();
           sec.querySelectorAll('.shortcut-cap').forEach(function (inp) {
             state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
@@ -5590,8 +6192,21 @@
           window.addEventListener(evtName, function () { if (session) touchSessionActivity(false); }, { passive: true });
         });
 
+        document.addEventListener('click', function (e) {
+          if (!openColPickerKey) return;
+          const wrap = e.target && e.target.closest && e.target.closest('[data-cp-wrap="' + openColPickerKey + '"]');
+          if (!wrap) {
+            openColPickerKey = null;
+            renderActiveTab();
+          }
+        });
+
         window.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') { closeModal(); return; }
+          if (e.key === 'Escape') {
+            if (openColPickerKey) { openColPickerKey = null; renderActiveTab(); }
+            closeModal();
+            return;
+          }
           if (!session) return;
           const tag = (e.target && e.target.tagName) || '';
           const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
