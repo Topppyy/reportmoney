@@ -267,7 +267,7 @@ test('getAttachmentMonthFolder extracts YYYY-MM from ISO date', () => {
 test('buildDriveDbPayload strips geminiApiKey, sanitizes audit logs, and omits base64 only when uploaded to Drive', () => {
   const input = {
     updatedAt: '2026-12-21T03:00:00.000Z',
-    settings: { appName: 'FinTrack Cloud', geminiApiKey: 'AIzaSecretShouldNotSync', googleClientId: '123-abc.apps.googleusercontent.com', shortcuts: { undo: 'Ctrl+Z' } },
+    settings: { appName: 'FinTrack Cloud', geminiApiKey: 'AIzaSecretShouldNotSync', googleMapsApiKey: 'AIzaMapsKeyShouldNotSync', googleClientId: '123-abc.apps.googleusercontent.com', shortcuts: { undo: 'Ctrl+Z' } },
     users: [{ id: 'u1', username: 'admin', passwordHash: 'pbkdf2:abc', salt: 's1' }],
     transactions: [
       {
@@ -289,6 +289,7 @@ test('buildDriveDbPayload strips geminiApiKey, sanitizes audit logs, and omits b
   assert.equal(payload.schemaVersion, 1);
   assert.equal(payload.updatedAt, '2026-12-21T03:00:00.000Z');
   assert.equal(payload.settings.geminiApiKey, '');
+  assert.equal(payload.settings.googleMapsApiKey, '');
   assert.equal(payload.settings.googleClientId, '123-abc.apps.googleusercontent.com');
   assert.equal(payload.transactions[0].attachments[0].dataUrl, undefined);
   assert.equal(payload.transactions[0].attachments[0].driveFileId, 'drive-1');
@@ -296,6 +297,7 @@ test('buildDriveDbPayload strips geminiApiKey, sanitizes audit logs, and omits b
   assert.equal(payload.auditLogs[0].before.apiKey, '[REDACTED]');
   // Ensure original state was not mutated
   assert.equal(input.settings.geminiApiKey, 'AIzaSecretShouldNotSync');
+  assert.equal(input.settings.googleMapsApiKey, 'AIzaMapsKeyShouldNotSync');
 });
 
 test('resolveDriveConflict compares timestamps and active transaction counts', () => {
@@ -323,3 +325,73 @@ test('dataUrlToUploadParts decodes base64 image dataURL and rejects invalid inpu
   assert.equal(C.dataUrlToUploadParts('javascript:alert(1)', 'image/png'), null);
 });
 
+test('composeTitleWithBase preserves typed item title when appending qty/unit rows', () => {
+  assert.equal(
+    C.composeTitleWithBase('น้ำแข็งหลอดใหญ่', [{ label: '', qty: '', unit: '' }]),
+    'น้ำแข็งหลอดใหญ่'
+  );
+  assert.equal(
+    C.composeTitleWithBase('น้ำแข็งหลอดใหญ่', [{ label: '', qty: '1', unit: 'ถุง' }]),
+    'น้ำแข็งหลอดใหญ่ 1 ถุง'
+  );
+  assert.equal(
+    C.composeTitleWithBase('น้ำแข็งหลอดใหญ่', [
+      { label: '', qty: '1', unit: 'ถุง' },
+      { label: '', qty: '2', unit: 'ขวด' },
+    ]),
+    'น้ำแข็งหลอดใหญ่ 1 ถุง, 2 ขวด'
+  );
+  assert.equal(
+    C.composeTitleWithBase('อาหารเย็น', [{ label: 'ข้าวผัด', qty: 2, unit: 'กล่อง' }]),
+    'อาหารเย็น · ข้าวผัด 2 กล่อง'
+  );
+});
+
+test('resolveMapsApiKey prefers user settings key and ignores unreplaced Vite placeholder', () => {
+  assert.equal(C.resolveMapsApiKey('user-key-123', 'vite-key-456'), 'user-key-123');
+  assert.equal(C.resolveMapsApiKey('', '%VITE_GOOGLE_MAPS_API_KEY%'), '');
+  assert.equal(C.resolveMapsApiKey('%VITE_GOOGLE_MAPS_API_KEY%', 'vite-key-456'), 'vite-key-456');
+  assert.equal(C.resolveMapsApiKey('   ', '  vite-key-789  '), 'vite-key-789');
+  assert.equal(C.resolveMapsApiKey('', ''), '');
+});
+
+test('isSessionExpired respects per-user timeoutMinutes and manual-only mode (0)', () => {
+  const now = 1_700_000_000_000;
+  const session5m = { userId: 'u1', startedAt: now - 5 * 60_000, lastActiveAt: now - 5 * 60_000 };
+  const session16m = { userId: 'u1', startedAt: now - 16 * 60_000, lastActiveAt: now - 16 * 60_000 };
+
+  assert.equal(C.isSessionExpired(session16m, { sessionTimeoutMinutes: 0 }, now), false);
+  assert.equal(C.isSessionExpired(session5m, { sessionTimeoutMinutes: 15 }, now), false);
+  assert.equal(C.isSessionExpired(session16m, { sessionTimeoutMinutes: 15 }, now), true);
+  assert.equal(C.isSessionExpired(null, { sessionTimeoutMinutes: 0 }, now), true);
+  assert.equal(C.isSessionExpired(session5m, null, now), true);
+});
+
+test('normalizeUserIds deduplicates colliding ids and defaults sessionTimeoutMinutes to 0', () => {
+  const normalized = C.normalizeUserIds([
+    { id: 'u-dup', username: 'admin' },
+    { id: 'u-dup', username: 'topp.pyy', sessionTimeoutMinutes: 30 },
+    { username: 'viewer' },
+  ]);
+  assert.equal(normalized.length, 3);
+  const ids = new Set(normalized.map((u: any) => u.id));
+  assert.equal(ids.size, 3);
+  assert.equal(normalized[0].sessionTimeoutMinutes, 0);
+  assert.equal(normalized[1].sessionTimeoutMinutes, 30);
+  assert.equal(normalized[2].sessionTimeoutMinutes, 0);
+});
+
+test('isDriveTokenReusable enforces memory_only, expiry buffer, and 24h mode', () => {
+  const now = 1_700_000_000_000;
+  const valid = { token: 'tok-abc', expiresAt: now + 30 * 60_000, connectedAt: now - 10 * 60_000 };
+  const nearExpiry = { token: 'tok-abc', expiresAt: now + 10_000, connectedAt: now - 59 * 60_000 };
+  const oldConn = { token: 'tok-abc', expiresAt: now + 30 * 60_000, connectedAt: now - 25 * 60 * 60_000 };
+
+  assert.equal(C.isDriveTokenReusable(valid, now, 'disconnect_manual'), true);
+  assert.equal(C.isDriveTokenReusable(valid, now, '24h'), true);
+  assert.equal(C.isDriveTokenReusable(valid, now, 'memory_only'), false);
+  assert.equal(C.isDriveTokenReusable(nearExpiry, now, 'disconnect_manual'), false);
+  assert.equal(C.isDriveTokenReusable(oldConn, now, '24h'), false);
+  assert.equal(C.isDriveTokenReusable(oldConn, now, 'disconnect_manual'), true);
+  assert.equal(C.isDriveTokenReusable(null, now, 'disconnect_manual'), false);
+});

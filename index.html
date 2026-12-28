@@ -13,6 +13,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    window.__FINTRACK_VITE_MAPS_KEY__ = '%VITE_GOOGLE_MAPS_API_KEY%';
+    window.gm_authFailure = function () {
+      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { source: 'gm_authFailure' } }));
+    };
+    (function () {
+      var origErr = console.error;
+      console.error = function () {
+        origErr.apply(console, arguments);
+        try {
+          var msg = Array.prototype.map.call(arguments, function (a) { return String(a); }).join(' ');
+          if (msg.indexOf('OverQuotaMapError') !== -1 || msg.indexOf('QuotaExceededError') !== -1) {
+            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { source: 'console' } }));
+          }
+        } catch (_) {}
+      };
+    })();
+  </script>
   <style>
     :root {
       --font-sans: "IBM Plex Sans Thai", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -425,6 +443,8 @@
     .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .segmented {
       display: inline-flex;
+      flex-wrap: wrap;
+      max-width: 100%;
       padding: 3px;
       border-radius: var(--radius-sm);
       background: var(--surface-2);
@@ -479,10 +499,43 @@
       overflow: hidden;
       background: var(--surface-2);
       position: relative;
-      height: 184px;
+      height: 224px;
+      min-height: 224px;
       cursor: crosshair;
     }
     .map-box svg { display: block; width: 100%; height: 100%; }
+    .real-map-canvas { width: 100%; height: 100%; min-height: 224px; cursor: pointer; }
+    .place-ac-wrap { position: relative; }
+    .place-ac-list {
+      position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 60;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm); box-shadow: var(--shadow-md);
+      max-height: 240px; overflow-y: auto;
+    }
+    .place-ac-item {
+      width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border);
+      background: transparent; color: var(--text); padding: 8px 11px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .place-ac-item:last-child { border-bottom: 0; }
+    .place-ac-item:hover, .place-ac-item:focus { background: var(--surface-hover); outline: none; }
+    .place-ac-main { font-size: 13px; font-weight: 600; color: var(--text); }
+    .place-ac-sub { font-size: 11.5px; color: var(--text-subtle); }
+    .gmp-quota-banner {
+      position: sticky; top: 0; z-index: 95;
+      background: #fffbeb; border-bottom: 1px solid #fde68a; color: #78350f;
+      padding: 9px 16px; font-size: 13px; text-align: center;
+      display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+    }
+    html.dark .gmp-quota-banner { background: #451a03; border-color: #92400e; color: #fef3c7; }
+    .gmp-quota-banner a { color: inherit; font-weight: 600; text-decoration: underline; }
+    .map-fallback-note {
+      position: absolute; top: 8px; right: 8px; z-index: 2;
+      font-size: 11px; padding: 3px 8px; border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: color-mix(in srgb, var(--surface) 90%, transparent);
+      color: var(--accent-text); cursor: pointer;
+    }
     .map-badge-tl, .map-badge-bl {
       position: absolute;
       left: 10px;
@@ -806,6 +859,12 @@
       </div>
       <div class="demo-accounts" id="demoAccountsBox"></div>
     </main>
+  </div>
+
+  <!-- Quota Notice Banner (shown only on quota/auth events) -->
+  <div id="gmpQuotaBanner" class="gmp-quota-banner hidden no-print" role="alert">
+    <span id="gmpQuotaText">Google Maps Platform quota reached. If you are the app owner, visit <a href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors" target="_blank" rel="noopener noreferrer">maps developer site</a> for instructions to update your account.</span>
+    <button type="button" class="btn btn-xs" id="btnDismissGmpQuota">✕</button>
   </div>
 
   <!-- Main Workspace -->
@@ -1280,6 +1339,63 @@
         return clean.length ? clean.join(', ') : (fallback || '');
       }
 
+      function composeTitleWithBase(baseTitle, pairs) {
+        const base = String(baseTitle || '').trim();
+        const validPairs = (pairs || []).filter(function (p) {
+          return (p.qty !== '' && p.qty !== null && p.qty !== undefined && Number(p.qty) > 0) || (p.unit && String(p.unit).trim()) || (p.label && String(p.label).trim());
+        });
+        const unitsPart = composeItemNameFromUnits(validPairs, '');
+        if (!unitsPart) return base;
+        if (!base) return unitsPart;
+        const lowerBase = base.toLowerCase();
+        const lowerUnits = unitsPart.toLowerCase();
+        if (lowerUnits === lowerBase || lowerUnits.indexOf(lowerBase + ' ') === 0) return unitsPart;
+        const firstHasLabel = Boolean(validPairs[0] && validPairs[0].label && String(validPairs[0].label).trim());
+        return firstHasLabel ? (base + ' · ' + unitsPart) : (base + ' ' + unitsPart);
+      }
+
+      function resolveMapsApiKey(settingsKey, vitePlaceholder) {
+        const userKey = String(settingsKey || '').trim();
+        if (userKey && userKey.indexOf('%VITE_') !== 0) return userKey;
+        const envKey = String(vitePlaceholder || '').trim();
+        if (envKey && envKey.indexOf('%VITE_') !== 0) return envKey;
+        return '';
+      }
+
+      function isSessionExpired(savedSession, user, nowMs) {
+        if (!savedSession || !user) return true;
+        const mins = Number(user.sessionTimeoutMinutes || 0);
+        if (!isFinite(mins) || mins <= 0) return false; // 0 = manual logout only
+        const refTs = Number(savedSession.lastActiveAt || savedSession.startedAt || 0);
+        if (!isFinite(refTs) || refTs <= 0) return false;
+        return (Number(nowMs || Date.now()) - refTs) > (mins * 60 * 1000);
+      }
+
+      function normalizeUserIds(users) {
+        const seen = new Set();
+        return (Array.isArray(users) ? users : []).map(function (u, idx) {
+          const clone = Object.assign({}, u);
+          if (!clone.id || seen.has(clone.id)) {
+            clone.id = 'u-' + (clone.username || 'user') + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+          }
+          seen.add(clone.id);
+          if (clone.sessionTimeoutMinutes === undefined || clone.sessionTimeoutMinutes === null) {
+            clone.sessionTimeoutMinutes = 0;
+          }
+          return clone;
+        });
+      }
+
+      function isDriveTokenReusable(savedDrive, nowMs, mode) {
+        if (!savedDrive || !savedDrive.token || mode === 'memory_only') return false;
+        const now = Number(nowMs || Date.now());
+        if (!savedDrive.expiresAt || now >= Number(savedDrive.expiresAt) - 15000) return false;
+        if (mode === '24h' && savedDrive.connectedAt && (now - Number(savedDrive.connectedAt)) > 86400000) {
+          return false;
+        }
+        return true;
+      }
+
       function buildDrivePath(filename, dateStr) {
         const cleanDate = String(dateStr || new Date().toISOString()).slice(0, 7);
         const ym = /^\d{4}-\d{2}$/.test(cleanDate) ? cleanDate : new Date().toISOString().slice(0, 7);
@@ -1557,7 +1673,7 @@
       function buildDriveDbPayload(appState) {
         const src = appState || {};
         const srcSettings = src.settings || {};
-        const safeSettings = Object.assign({}, srcSettings, { geminiApiKey: '' });
+        const safeSettings = Object.assign({}, srcSettings, { geminiApiKey: '', googleMapsApiKey: '' });
         if (srcSettings.shortcuts && typeof srcSettings.shortcuts === 'object') {
           safeSettings.shortcuts = Object.assign({}, srcSettings.shortcuts);
         }
@@ -1688,6 +1804,11 @@
         levenshtein: levenshtein,
         findTypoSuggestion: findTypoSuggestion,
         composeItemNameFromUnits: composeItemNameFromUnits,
+        composeTitleWithBase: composeTitleWithBase,
+        resolveMapsApiKey: resolveMapsApiKey,
+        isSessionExpired: isSessionExpired,
+        normalizeUserIds: normalizeUserIds,
+        isDriveTokenReusable: isDriveTokenReusable,
         buildDrivePath: buildDrivePath,
         matchesTimeWindow: matchesTimeWindow,
         filterTransactions: filterTransactions,
@@ -1713,6 +1834,9 @@
       'use strict';
       const C = window.FinTrackCore;
       const STORAGE_KEY = 'fintrack_cloud_v1';
+      const SESSION_KEY = 'fintrack_session_v1';
+      const DRIVE_SESSION_KEY = 'fintrack_drive_session_v1';
+      const SESSION_TIMEOUT_OPTIONS = [0, 15, 30, 60, 480, 1440, 10080];
       const PALETTES = ['teal', 'blue', 'indigo', 'purple', 'emerald', 'rose'];
       const TIMEZONES = ['Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'UTC', 'Europe/London', 'America/New_York', 'America/Los_Angeles'];
       const PAGE_SIZES = [10, 20, 30, 40, 50, 100];
@@ -1875,7 +1999,24 @@
             'สร้าง Credentials แบบ <strong>OAuth 2.0 Client ID (Web application)</strong> โดยใส่ Origin ด้านบน (ห้ามใส่เครื่องหมาย / หรือชื่อ repo ต่อท้าย)',
             'นำ Client ID มาวางในช่องด้านบน กดบันทึก แล้วกด <strong>เชื่อมต่อด้วย Google</strong>'
           ],
-          driveAdminHint: 'โทเคน OAuth เก็บไว้ในหน่วยความจำชั่วคราวเท่านั้น (ไม่ลง localStorage) และจะล้างทิ้งอัตโนมัติเมื่อออกจากระบบ'
+          driveAdminHint: 'หมายเหตุ: ระบบสามารถเก็บโทเคนเพื่อไม่ให้หลุดตอนกด F5 หรือออกจากระบบแอปได้ แต่มาตรฐาน Google OAuth ฝั่งเบราว์เซอร์ (GIS) จำกัดอายุโทเคนรอบละ ~1 ชั่วโมง (จะพยายามต่ออายุให้อัตโนมัติหากเบราว์เซอร์อนุญาต)',
+          timeOptionalHint: 'ไม่บังคับ (ค่าเริ่มต้น --:--)',
+          clearTimeBtn: 'ล้างเวลา',
+          mapPinHintLive: 'คลิกบนแผนที่ Google Maps เพื่อปักหมุดพิกัด Lat / Lng',
+          mapSetupBtn: 'ตั้งค่า Google Maps API Key',
+          mapPlaceLoading: 'กำลังค้นหาสถานที่จาก Google Maps...',
+          mapPlaceNoResult: 'ไม่พบสถานที่ที่ตรงกัน',
+          mapsApiKeyLabel: 'Google Maps API Key (เก็บในเครื่องเท่านั้น ไม่ซิงค์ขึ้น Drive / ไม่ลง Log)',
+          mapsApiKeyHint: 'สำหรับ GitHub Pages แนะนำจำกัดสิทธิ์ Key ด้วย HTTP Referrer (เช่น https://topppyy.github.io/*) และเปิดใช้เฉพาะ Maps JavaScript API + Places API (New)',
+          sessionTimeoutLabel: 'ออกจากระบบอัตโนมัติ',
+          sessionExpiredMsg: 'เซสชันหมดอายุตามระยะเวลาที่กำหนด กรุณาเข้าสู่ระบบใหม่',
+          drivePersistLabel: 'การคงสถานะเชื่อมต่อ Google Drive',
+          drivePersistManual: 'คงไว้จนกว่าจะกด "ตัดการเชื่อมต่อ" (ไม่หลุดตอน F5 / ออกจากระบบแอป)',
+          drivePersist24h: 'คงไว้สูงสุด 24 ชั่วโมง (พยายามต่ออายุรอบโทเคนอัตโนมัติ)',
+          drivePersistRam: 'เก็บเฉพาะใน RAM (ปลอดภัยสูงสุด · ล้างเมื่อรีเฟรช/ออกจากระบบ)',
+          driveTokenLeft: 'โทเคนรอบนี้เหลือ ~{min} นาที',
+          driveReconnectBtn: 'เชื่อมต่อ Drive ต่อ (คลิกเดียว)',
+          driveStillConnectedLogout: 'ออกจากระบบแอปแล้ว (การซิงค์ Google Drive ยังคงเชื่อมต่ออยู่)'
         },
         en: {
           themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
@@ -2021,7 +2162,24 @@
             'Create an <strong>OAuth 2.0 Client ID (Web application)</strong> with the exact origin above (no trailing slash or repo path).',
             'Paste the Client ID above, click Save, and click <strong>Sign in with Google</strong>.'
           ],
-          driveAdminHint: 'The OAuth access token lives strictly in JS memory (never localStorage) and clears immediately on Sign Out.'
+          driveAdminHint: 'Note: Keeping the connection survives page refresh and app sign-out, but browser-only Google OAuth (GIS) caps each token at ~1 hour (the app attempts silent renewal when allowed).',
+          timeOptionalHint: 'Optional (default --:--)',
+          clearTimeBtn: 'Clear time',
+          mapPinHintLive: 'Click on Google Maps to drop a Lat / Lng pin',
+          mapSetupBtn: 'Configure Google Maps API Key',
+          mapPlaceLoading: 'Searching Google Maps...',
+          mapPlaceNoResult: 'No matching places found',
+          mapsApiKeyLabel: 'Google Maps API Key (stored locally only, never synced or logged)',
+          mapsApiKeyHint: 'For GitHub Pages, restrict your key by HTTP Referrer (e.g. https://topppyy.github.io/*) and enable only Maps JavaScript API + Places API (New).',
+          sessionTimeoutLabel: 'Auto-logout timeout',
+          sessionExpiredMsg: 'Your session expired based on the configured timeout. Please sign in again.',
+          drivePersistLabel: 'Google Drive connection persistence',
+          drivePersistManual: 'Keep until I click Disconnect (survives F5 & app Sign Out)',
+          drivePersist24h: 'Keep for up to 24 hours (auto-renews when allowed)',
+          drivePersistRam: 'RAM only (strictest · clears on refresh / Sign Out)',
+          driveTokenLeft: 'Current token ~{min}m left',
+          driveReconnectBtn: 'Reconnect Drive (1 click)',
+          driveStillConnectedLogout: 'Signed out of app (Google Drive connection kept active)'
         }
       };
 
@@ -2032,8 +2190,10 @@
         lang: 'th',
         timezone: 'Asia/Bangkok',
         geminiApiKey: '',
+        googleMapsApiKey: '',
         googleClientId: '',
         driveAutoSync: true,
+        drivePersistMode: 'disconnect_manual',
         shortcuts: { undo: 'Ctrl+Z', redo: 'Ctrl+Y', newEntry: 'Alt+N', search: 'Ctrl+K' }
       };
 
@@ -2227,7 +2387,8 @@
           amount: '',
           title: '',
           date: todayISO(),
-          time: new Date().toTimeString().slice(0, 5),
+          time: '',
+          baseTitle: '',
           units: [],
           place: '',
           lat: null,
@@ -2480,6 +2641,63 @@
         if (session) updateUndoRedoButtons();
       }
 
+      let lastActivityWrite = 0;
+
+      function formatTimeoutLabel(mins, lang) {
+        const m = Number(mins || 0);
+        if (!isFinite(m) || m <= 0) return lang === 'en' ? 'Manual logout only' : 'เฉพาะกดออกจากระบบเอง';
+        if (m < 60) return lang === 'en' ? (m + ' min') : (m + ' นาที');
+        if (m === 60) return lang === 'en' ? '1 hour' : '1 ชั่วโมง';
+        if (m === 480) return lang === 'en' ? '8 hours' : '8 ชั่วโมง';
+        if (m === 1440) return lang === 'en' ? '24 hours (1 day)' : '24 ชั่วโมง (1 วัน)';
+        if (m === 10080) return lang === 'en' ? '7 days' : '7 วัน';
+        return m + (lang === 'en' ? ' min' : ' นาที');
+      }
+
+      function saveSessionState() {
+        if (!session) return;
+        try {
+          localStorage.setItem(SESSION_KEY, JSON.stringify({
+            userId: session.userId,
+            startedAt: session.startedAt,
+            prevLogin: session.prevLogin || null,
+            lastActiveAt: session.lastActiveAt || Date.now(),
+            activeTab: activeTab
+          }));
+        } catch (_) {}
+      }
+
+      function clearSessionState() {
+        try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+      }
+
+      function touchSessionActivity(force) {
+        if (!session) return;
+        const now = Date.now();
+        session.lastActiveAt = now;
+        if (force || now - lastActivityWrite > 15000) {
+          lastActivityWrite = now;
+          saveSessionState();
+        }
+      }
+
+      function forceAppLogout(reasonAction, messageText) {
+        const u = currentUser();
+        if (u) pushAudit(reasonAction || 'AUTH_LOGOUT', null, { username: u.username });
+        persist(true);
+        if (state && state.settings && state.settings.drivePersistMode === 'memory_only') {
+          clearDriveSession('disconnected', true);
+        }
+        clearSessionState();
+        session = null;
+        selectedIds.clear();
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('loginView').classList.remove('hidden');
+        document.getElementById('loginPassword').value = '';
+        renderChrome();
+        if (messageText) toast(messageText, reasonAction === 'AUTH_SESSION_EXPIRED' ? 'error' : 'success');
+      }
+
       function updateClocksAndSession() {
         const now = new Date();
         const tz = state.settings.timezone || 'Asia/Bangkok';
@@ -2499,17 +2717,28 @@
         document.getElementById('clockUtc').textContent = 'UTC+0 ' + utcStr;
 
         const u = currentUser();
+        if (u && session && C.isSessionExpired(session, u, Date.now())) {
+          forceAppLogout('AUTH_SESSION_EXPIRED', t('sessionExpiredMsg'));
+          return;
+        }
         const meta = document.getElementById('sessionMeta');
         if (u && session && meta) {
           const elapsed = Math.floor((Date.now() - session.startedAt) / 1000);
           const roleText = u.role === 'admin' ? t('roleAdmin') : t('roleViewer');
           const lastStr = u.lastLogin ? C.formatDateTime(u.lastLogin, state.settings.lang, tz) : '-';
+          const timeoutTxt = formatTimeoutLabel(u.sessionTimeoutMinutes || 0, state.settings.lang);
           meta.innerHTML =
-            '<span>' + C.escapeHtml(t('user')) + ': <strong>' + C.escapeHtml(u.displayName) + '</strong> (' + C.escapeHtml(roleText) + ')</span>' +
+            '<span>' + C.escapeHtml(t('user')) + ': <strong>' + C.escapeHtml(u.displayName || u.username) + '</strong> (' + C.escapeHtml(roleText) + ')</span>' +
             '<span class="sep" aria-hidden="true">·</span>' +
             '<span>' + C.escapeHtml(t('sessionTime')) + ': <strong id="sessionTimer">' + C.formatDuration(elapsed) + '</strong></span>' +
             '<span class="sep" aria-hidden="true">·</span>' +
-            '<span>' + C.escapeHtml(t('lastLogin')) + ': ' + C.escapeHtml(lastStr) + '</span>';
+            '<span>' + C.escapeHtml(t('lastLogin')) + ': ' + C.escapeHtml(lastStr) + '</span>' +
+            '<span class="sep" aria-hidden="true">·</span>' +
+            '<span>' + C.escapeHtml(timeoutTxt) + '</span>';
+        }
+        if (driveSync.token && driveSync.expiresAt && Date.now() >= driveSync.expiresAt - 15000) {
+          clearDriveSession('expired', false);
+          if (state.settings.drivePersistMode !== 'memory_only') trySilentDriveReconnect();
         }
         if (typeof updateDriveStatusUi === 'function') updateDriveStatusUi();
       }
@@ -2559,6 +2788,7 @@
 
       function switchTab(tabId) {
         activeTab = tabId;
+        if (session) saveSessionState();
         document.querySelectorAll('.tab-btn').forEach(function (b) {
           const isAct = b.getAttribute('data-tab') === tabId;
           b.classList.toggle('active', isAct);
@@ -2692,6 +2922,269 @@
         '<span class="map-badge-bl tabular">13.68°N–13.84°N · 100.46°E–100.62°E</span>';
       }
 
+      // Google Maps JS API v3 + Places API (New) runtime state (singleton, avoids duplicate loads)
+      const gmpState = {
+        loadedKey: '',
+        loadPromise: null,
+        failed: false,
+        mapDiv: null,
+        map: null,
+        marker: null,
+        mapsLib: null,
+        markerLib: null,
+        placesLib: null,
+        sessionToken: null,
+        placeDebounce: null,
+        latchedQuery: '',
+        lastError: ''
+      };
+
+      function getActiveMapsKey() {
+        return C.resolveMapsApiKey(state && state.settings && state.settings.googleMapsApiKey, window.__FINTRACK_VITE_MAPS_KEY__);
+      }
+
+      function ensureGoogleMapsLoaded(apiKey) {
+        if (!apiKey) return Promise.resolve(false);
+        if (gmpState.loadedKey === apiKey && gmpState.mapsLib && gmpState.placesLib) return Promise.resolve(true);
+        if (gmpState.loadPromise && gmpState.loadedKey === apiKey) return gmpState.loadPromise;
+        gmpState.loadedKey = apiKey;
+        gmpState.failed = false;
+        gmpState.loadPromise = new Promise(function (resolve) {
+          const cbName = '__ftGmpReady_' + Date.now();
+          const timer = setTimeout(function () {
+            gmpState.failed = true;
+            resolve(false);
+          }, 12000);
+          window[cbName] = async function () {
+            clearTimeout(timer);
+            try { delete window[cbName]; } catch (_) {}
+            try {
+              const lang = (state && state.settings && state.settings.lang === 'en') ? 'en' : 'th';
+              if (window.google && window.google.maps && window.google.maps.importLibrary) {
+                const libs = await Promise.all([
+                  window.google.maps.importLibrary('maps'),
+                  window.google.maps.importLibrary('marker'),
+                  window.google.maps.importLibrary('places')
+                ]);
+                gmpState.mapsLib = libs[0];
+                gmpState.markerLib = libs[1];
+                gmpState.placesLib = libs[2];
+                if (gmpState.placesLib && gmpState.placesLib.AutocompleteSessionToken) {
+                  gmpState.sessionToken = new gmpState.placesLib.AutocompleteSessionToken();
+                }
+                resolve(true);
+                return;
+              }
+              gmpState.failed = true;
+              resolve(false);
+            } catch (err) {
+              gmpState.failed = true;
+              gmpState.lastError = err && err.message ? err.message : 'Maps load error';
+              const msg = gmpState.lastError;
+              if (msg.indexOf('RESOURCE_EXHAUSTED') !== -1 || msg.indexOf('OVER_QUERY_LIMIT') !== -1 || msg.indexOf('429') !== -1) {
+                window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { source: 'load' } }));
+              }
+              resolve(false);
+            }
+          };
+          const old = document.getElementById('ftGmpLoaderScript');
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+          const sc = document.createElement('script');
+          sc.id = 'ftGmpLoaderScript';
+          sc.async = true;
+          const lang = (state && state.settings && state.settings.lang === 'en') ? 'en' : 'th';
+          sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(apiKey) +
+            '&libraries=maps,places,marker&v=weekly&loading=async&language=' + lang + '&region=TH&callback=' + cbName;
+          sc.onerror = function () {
+            clearTimeout(timer);
+            gmpState.failed = true;
+            resolve(false);
+          };
+          document.head.appendChild(sc);
+        });
+        return gmpState.loadPromise;
+      }
+
+      function syncMarkerOnRealMap(lat, lng, shouldPan) {
+        if (!gmpState.map || !gmpState.markerLib) return;
+        const hasCoords = lat != null && lng != null && isFinite(Number(lat)) && isFinite(Number(lng));
+        if (!hasCoords) {
+          if (gmpState.marker) { gmpState.marker.map = null; gmpState.marker = null; }
+          return;
+        }
+        const pos = { lat: Number(lat), lng: Number(lng) };
+        if (!gmpState.marker) {
+          gmpState.marker = new gmpState.markerLib.AdvancedMarkerElement({
+            map: gmpState.map,
+            position: pos,
+            title: txForm.place || 'Pin'
+          });
+        } else {
+          gmpState.marker.position = pos;
+          gmpState.marker.title = txForm.place || 'Pin';
+          gmpState.marker.map = gmpState.map;
+        }
+        if (shouldPan) {
+          gmpState.map.panTo(pos);
+          if ((gmpState.map.getZoom() || 12) < 15) gmpState.map.setZoom(16);
+        }
+      }
+
+      async function mountMapInTransactions() {
+        const slot = document.getElementById('simMapBox');
+        if (!slot) return;
+        const apiKey = getActiveMapsKey();
+        if (!apiKey) return; // keep simulated grid with quick setup link
+        const ok = await ensureGoogleMapsLoaded(apiKey);
+        if (!ok || !gmpState.mapsLib || !document.getElementById('simMapBox')) return;
+        const liveSlot = document.getElementById('simMapBox');
+        if (!gmpState.mapDiv) {
+          gmpState.mapDiv = document.createElement('div');
+          gmpState.mapDiv.className = 'real-map-canvas';
+        }
+        liveSlot.innerHTML = '';
+        liveSlot.appendChild(gmpState.mapDiv);
+        const defaultCenter = (txForm.lat != null && txForm.lng != null)
+          ? { lat: Number(txForm.lat), lng: Number(txForm.lng) }
+          : { lat: 13.7462, lng: 100.5347 };
+        if (!gmpState.map) {
+          gmpState.map = new gmpState.mapsLib.Map(gmpState.mapDiv, {
+            center: defaultCenter,
+            zoom: txForm.lat != null ? 16 : 12,
+            mapId: 'DEMO_MAP_ID',
+            internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
+            mapTypeControl: false,
+            streetViewControl: false,
+            fullscreenControl: true
+          });
+          gmpState.map.addListener('click', function (ev) {
+            if (!isAdmin() || !ev || !ev.latLng) return;
+            const lat = Number(ev.latLng.lat().toFixed(6));
+            const lng = Number(ev.latLng.lng().toFixed(6));
+            txForm.lat = lat;
+            txForm.lng = lng;
+            txForm.mapsUrl = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+            syncMarkerOnRealMap(lat, lng, false);
+            const urlEl = document.getElementById('txMapsUrl');
+            if (urlEl) urlEl.value = txForm.mapsUrl;
+            const readEl = document.getElementById('txCoordsReadout');
+            if (readEl) readEl.textContent = 'Lat: ' + lat + ', Lng: ' + lng;
+          });
+        }
+        syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
+        const hintEl = document.getElementById('mapCaptionHint');
+        if (hintEl) hintEl.textContent = t('mapPinHintLive');
+      }
+
+      function renderPlaceSuggestions(container, items, onPick) {
+        if (!container) return;
+        if (!items || !items.length) {
+          container.innerHTML = '';
+          container.classList.add('hidden');
+          return;
+        }
+        container.classList.remove('hidden');
+        container.innerHTML = items.map(function (it, idx) {
+          if (it.message) {
+            return '<div class="place-ac-item" style="cursor:default;"><span class="place-ac-sub">' + C.escapeHtml(it.message) + '</span></div>';
+          }
+          const pred = it.placePrediction;
+          const mainText = (pred && pred.mainText && pred.mainText.text) || (pred && pred.text && pred.text.text) || '';
+          const subText = (pred && pred.secondaryText && pred.secondaryText.text) || '';
+          return '<button type="button" class="place-ac-item" data-pac-idx="' + idx + '">' +
+            '<span class="place-ac-main">' + C.escapeHtml(mainText) + '</span>' +
+            (subText ? '<span class="place-ac-sub">' + C.escapeHtml(subText) + '</span>' : '') +
+          '</button>';
+        }).join('');
+        container.querySelectorAll('[data-pac-idx]').forEach(function (btn) {
+          btn.onclick = function () {
+            const pick = items[Number(btn.getAttribute('data-pac-idx'))];
+            if (pick && pick.placePrediction) onPick(pick.placePrediction);
+          };
+        });
+      }
+
+      function bindRealPlaceAutocomplete(placeIn) {
+        const listEl = document.getElementById('placeAcList');
+        if (!placeIn || !listEl) return;
+        placeIn.addEventListener('blur', function () {
+          setTimeout(function () { if (listEl) listEl.classList.add('hidden'); }, 220);
+        });
+        placeIn.addEventListener('input', function () {
+          txForm.place = placeIn.value;
+          const query = placeIn.value.trim();
+          const apiKey = getActiveMapsKey();
+          if (!apiKey || query.length < 2) {
+            renderPlaceSuggestions(listEl, [], null);
+            return;
+          }
+          if (gmpState.placeDebounce) clearTimeout(gmpState.placeDebounce);
+          gmpState.placeDebounce = setTimeout(async function () {
+            if (gmpState.latchedQuery === query) return;
+            const ok = await ensureGoogleMapsLoaded(apiKey);
+            if (!ok || !gmpState.placesLib || !gmpState.placesLib.AutocompleteSuggestion) return;
+            try {
+              if (!gmpState.sessionToken && gmpState.placesLib.AutocompleteSessionToken) {
+                gmpState.sessionToken = new gmpState.placesLib.AutocompleteSessionToken();
+              }
+              const lang = (state.settings.lang === 'en') ? 'en' : 'th';
+              const req = {
+                input: query,
+                sessionToken: gmpState.sessionToken,
+                language: lang,
+                region: 'TH',
+                internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio']
+              };
+              const res = await gmpState.placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions(req);
+              const suggestions = (res && Array.isArray(res.suggestions)) ? res.suggestions : [];
+              if (!suggestions.length) {
+                renderPlaceSuggestions(listEl, [{ message: t('mapPlaceNoResult') }], null);
+                return;
+              }
+              renderPlaceSuggestions(listEl, suggestions, async function (placePrediction) {
+                try {
+                  const place = placePrediction.toPlace();
+                  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+                  const loc = place.location;
+                  const name = place.displayName || place.formattedAddress || '';
+                  if (name) {
+                    txForm.place = name;
+                    placeIn.value = name;
+                  }
+                  if (loc && typeof loc.lat === 'function') {
+                    txForm.lat = Number(loc.lat().toFixed(6));
+                    txForm.lng = Number(loc.lng().toFixed(6));
+                    txForm.mapsUrl = 'https://www.google.com/maps?q=' + txForm.lat + ',' + txForm.lng;
+                    const urlEl = document.getElementById('txMapsUrl');
+                    if (urlEl) urlEl.value = txForm.mapsUrl;
+                    const readEl = document.getElementById('txCoordsReadout');
+                    if (readEl) readEl.textContent = 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng;
+                    syncMarkerOnRealMap(txForm.lat, txForm.lng, true);
+                  }
+                  if (gmpState.placesLib && gmpState.placesLib.AutocompleteSessionToken) {
+                    gmpState.sessionToken = new gmpState.placesLib.AutocompleteSessionToken();
+                  }
+                  renderPlaceSuggestions(listEl, [], null);
+                } catch (detailErr) {
+                  const dMsg = String((detailErr && detailErr.message) || detailErr);
+                  if (dMsg.indexOf('RESOURCE_EXHAUSTED') !== -1 || dMsg.indexOf('OVER_QUERY_LIMIT') !== -1 || dMsg.indexOf('429') !== -1) {
+                    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { source: 'fetchFields' } }));
+                  }
+                  toast(dMsg, 'error');
+                }
+              });
+            } catch (err) {
+              gmpState.latchedQuery = query;
+              const msg = String((err && err.message) || err);
+              if (msg.indexOf('RESOURCE_EXHAUSTED') !== -1 || msg.indexOf('OVER_QUERY_LIMIT') !== -1 || msg.indexOf('429') !== -1) {
+                window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { source: 'autocomplete' } }));
+              }
+              renderPlaceSuggestions(listEl, [], null);
+            }
+          }, 320);
+        });
+      }
+
       function renderTransactionsTab() {
         const sec = document.getElementById('tab-transactions');
         const lang = state.settings.lang;
@@ -2803,8 +3296,11 @@
                   '<input id="txAmount" class="input tabular" type="number" step="0.01" min="0.01" required value="' + C.escapeHtml(txForm.amount) + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
                 '<div class="col-3"><label class="label" for="txDate">' + C.escapeHtml(t('date')) + '</label>' +
                   '<input id="txDate" class="input tabular" type="date" required value="' + C.escapeHtml(txForm.date) + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
-                '<div class="col-3"><label class="label" for="txTime">' + C.escapeHtml(t('time')) + '</label>' +
-                  '<input id="txTime" class="input tabular" type="time" value="' + C.escapeHtml(txForm.time) + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
+                '<div class="col-3"><label class="label" for="txTime">' + C.escapeHtml(t('time')) + ' <span class="meta-line" style="font-weight:400;">' + C.escapeHtml(t('timeOptionalHint')) + '</span></label>' +
+                  '<div class="row" style="flex-wrap:nowrap;gap:6px;">' +
+                    '<input id="txTime" class="input tabular" type="time" value="' + C.escapeHtml(txForm.time || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+                    '<button type="button" class="btn btn-xs" id="btnClearTime" title="' + C.escapeHtml(t('clearTimeBtn')) + '"' + (!canEdit ? ' disabled' : '') + '>✕</button>' +
+                  '</div></div>' +
                 '<div class="col-12 ac-wrap"><label class="label" for="txTitle">' + C.escapeHtml(t('itemTitle')) + '</label>' +
                   '<input id="txTitle" class="input" type="text" required autocomplete="off" list="txTitlesDatalist" value="' + C.escapeHtml(txForm.title) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
                   '<div id="typoHintBox"></div></div>' +
@@ -2829,8 +3325,11 @@
               '<hr class="divider" />' +
               '<div class="form-grid">' +
                 '<div class="col-6">' +
-                  '<label class="label" for="txPlace">' + C.escapeHtml(t('location')) + '</label>' +
-                  '<input id="txPlace" class="input" style="margin-bottom:8px;" placeholder="' + C.escapeHtml(t('placePlaceholder')) + '" value="' + C.escapeHtml(txForm.place) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+                  '<div class="place-ac-wrap" style="margin-bottom:8px;">' +
+                    '<label class="label" for="txPlace">' + C.escapeHtml(t('location')) + '</label>' +
+                    '<input id="txPlace" class="input" autocomplete="off" placeholder="' + C.escapeHtml(t('placePlaceholder')) + '" value="' + C.escapeHtml(txForm.place) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+                    '<div id="placeAcList" class="place-ac-list hidden" role="listbox"></div>' +
+                  '</div>' +
                   '<label class="label" for="txMapsUrl">' + C.escapeHtml(t('mapsUrl')) + '</label>' +
                   '<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">' +
                     '<input id="txMapsUrl" class="input" placeholder="https://www.google.com/maps?q=13.7462,100.5347" value="' + C.escapeHtml(txForm.mapsUrl) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
@@ -2839,12 +3338,14 @@
                   '<div class="row">' +
                     '<button type="button" class="btn btn-xs" id="btnGps"' + (!canEdit ? ' disabled' : '') + '>' + C.escapeHtml(t('gpsBtn')) + '</button>' +
                     '<button type="button" class="btn btn-xs" id="btnClearCoords"' + (!canEdit ? ' disabled' : '') + '>' + C.escapeHtml(t('clearCoords')) + '</button>' +
-                    '<span class="meta-line tabular" style="margin:0;">' + (txForm.lat != null ? 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng : '—') + '</span>' +
+                    '<span id="txCoordsReadout" class="meta-line tabular" style="margin:0;">' + (txForm.lat != null ? 'Lat: ' + txForm.lat + ', Lng: ' + txForm.lng : '—') + '</span>' +
                   '</div>' +
                 '</div>' +
                 '<div class="col-6">' +
-                  '<div class="map-box" id="simMapBox">' + renderSimulatedMapSvg(txForm.lat, txForm.lng) + '</div>' +
-                  '<div class="map-caption"><span>' + C.escapeHtml(t('mapHint')) + '</span></div>' +
+                  '<div class="map-box" id="simMapBox">' + renderSimulatedMapSvg(txForm.lat, txForm.lng) +
+                    (!getActiveMapsKey() ? '<button type="button" class="map-fallback-note" id="btnOpenMapsKeySetting">' + C.escapeHtml(t('mapSetupBtn')) + '</button>' : '') +
+                  '</div>' +
+                  '<div class="map-caption"><span id="mapCaptionHint">' + C.escapeHtml(getActiveMapsKey() ? t('mapPinHintLive') : t('mapHint')) + '</span></div>' +
                 '</div>' +
               '</div>' +
 
@@ -2956,43 +3457,54 @@
         if (dtIn) dtIn.onchange = function () { txForm.date = dtIn.value; };
         const tmIn = document.getElementById('txTime');
         if (tmIn) tmIn.onchange = function () { txForm.time = tmIn.value; };
+        const clrTmBtn = document.getElementById('btnClearTime');
+        if (clrTmBtn) clrTmBtn.onclick = function () { txForm.time = ''; if (tmIn) tmIn.value = ''; };
         const titleIn = document.getElementById('txTitle');
         if (titleIn) {
-          titleIn.oninput = function () { txForm.title = titleIn.value; updateTypoHint(txForm.title, historyTitles); };
+          titleIn.oninput = function () {
+            txForm.title = titleIn.value;
+            if (txForm.units.length === 0) txForm.baseTitle = titleIn.value.trim();
+            updateTypoHint(txForm.title, historyTitles);
+          };
           if (txForm.title) updateTypoHint(txForm.title, historyTitles);
         }
 
         const addUnit = document.getElementById('btnAddUnit');
         if (addUnit) addUnit.onclick = function () {
-          txForm.units.push({ label: '', qty: 1, unit: 'ชิ้น' });
-          txForm.title = C.composeItemNameFromUnits(txForm.units, txForm.title);
+          if (txForm.units.length === 0) {
+            txForm.baseTitle = (txForm.title || '').trim();
+          }
+          txForm.units.push({ label: '', qty: '', unit: '' });
+          txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
           renderTransactionsTab();
         };
         sec.querySelectorAll('[data-u-lbl]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-lbl'))].label = inp.value;
-            txForm.title = C.composeItemNameFromUnits(txForm.units, txForm.title);
+            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
             document.getElementById('txTitle').value = txForm.title;
           };
         });
         sec.querySelectorAll('[data-u-qty]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-qty'))].qty = inp.value;
-            txForm.title = C.composeItemNameFromUnits(txForm.units, txForm.title);
+            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
             document.getElementById('txTitle').value = txForm.title;
           };
         });
         sec.querySelectorAll('[data-u-unit]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-unit'))].unit = inp.value;
-            txForm.title = C.composeItemNameFromUnits(txForm.units, txForm.title);
+            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
             document.getElementById('txTitle').value = txForm.title;
           };
         });
         sec.querySelectorAll('[data-u-del]').forEach(function (btn) {
           btn.onclick = function () {
             txForm.units.splice(Number(btn.getAttribute('data-u-del')), 1);
-            txForm.title = C.composeItemNameFromUnits(txForm.units, txForm.title);
+            txForm.title = txForm.units.length === 0
+              ? (txForm.baseTitle || '')
+              : C.composeTitleWithBase(txForm.baseTitle, txForm.units);
             renderTransactionsTab();
           };
         });
@@ -3007,7 +3519,7 @@
         };
 
         const placeIn = document.getElementById('txPlace');
-        if (placeIn) placeIn.oninput = function () { txForm.place = placeIn.value; };
+        if (placeIn) bindRealPlaceAutocomplete(placeIn);
         const mapsIn = document.getElementById('txMapsUrl');
         if (mapsIn) mapsIn.oninput = function () { txForm.mapsUrl = mapsIn.value; };
         const parseBtn = document.getElementById('btnParseUrl');
@@ -3020,13 +3532,14 @@
           renderTransactionsTab();
         };
         const clrBtn = document.getElementById('btnClearCoords');
-        if (clrBtn) clrBtn.onclick = function () { txForm.lat = null; txForm.lng = null; txForm.mapsUrl = ''; renderTransactionsTab(); };
+        if (clrBtn) clrBtn.onclick = function () { txForm.lat = null; txForm.lng = null; txForm.mapsUrl = ''; syncMarkerOnRealMap(null, null, false); renderTransactionsTab(); };
         const gpsBtn = document.getElementById('btnGps');
         if (gpsBtn) gpsBtn.onclick = function () {
           if (!navigator.geolocation) { toast('Geolocation unavailable', 'error'); return; }
           navigator.geolocation.getCurrentPosition(function (pos) {
             txForm.lat = Number(pos.coords.latitude.toFixed(6));
             txForm.lng = Number(pos.coords.longitude.toFixed(6));
+            txForm.mapsUrl = 'https://www.google.com/maps?q=' + txForm.lat + ',' + txForm.lng;
             if (!txForm.place) txForm.place = 'GPS Pin';
             renderTransactionsTab();
           }, function () {
@@ -3034,9 +3547,20 @@
           }, { timeout: 6000 });
         };
 
+        const openKeyBtn = document.getElementById('btnOpenMapsKeySetting');
+        if (openKeyBtn) openKeyBtn.onclick = function (e) {
+          e.stopPropagation();
+          switchTab('settings');
+          const el = document.getElementById('setMapsApiKey');
+          if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+        };
+
         const mapBox = document.getElementById('simMapBox');
-        if (mapBox && isAdmin()) {
+        if (getActiveMapsKey()) {
+          mountMapInTransactions();
+        } else if (mapBox && isAdmin()) {
           mapBox.onclick = function (e) {
+            if (e.target && e.target.id === 'btnOpenMapsKeySetting') return;
             const rect = mapBox.getBoundingClientRect();
             const rx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
             const ry = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
@@ -3219,14 +3743,21 @@
             if (act === 'att') openEvidenceModal(tx);
             else if (act === 'dup') openDuplicateModal([id]);
             else if (act === 'edit') {
+              const unitCopy = (tx.units || []).map(function (u) { return Object.assign({}, u); });
+              const pureUnits = C.composeItemNameFromUnits(unitCopy, '');
+              let baseTitle = tx.title;
+              if (pureUnits && tx.title.endsWith(pureUnits)) {
+                baseTitle = tx.title.slice(0, tx.title.length - pureUnits.length).replace(/[\s·]+$/, '');
+              }
               txForm = {
                 editingId: tx.id, type: tx.type, category: tx.category, amount: tx.amount,
-                title: tx.title, date: tx.date, time: tx.time || '',
-                units: (tx.units || []).map(function (u) { return Object.assign({}, u); }),
+                title: tx.title, baseTitle: baseTitle, date: tx.date, time: tx.time || '',
+                units: unitCopy,
                 place: (tx.location && tx.location.place) || '',
                 lat: (tx.location && tx.location.lat != null) ? tx.location.lat : null,
                 lng: (tx.location && tx.location.lng != null) ? tx.location.lng : null,
-                mapsUrl: '', multiDay: false, daysCount: 2,
+                mapsUrl: (tx.location && tx.location.lat != null) ? ('https://www.google.com/maps?q=' + tx.location.lat + ',' + tx.location.lng) : '',
+                multiDay: false, daysCount: 2,
                 attachments: (tx.attachments || []).map(function (a) { return Object.assign({}, a); })
               };
               renderTransactionsTab();
@@ -3762,14 +4293,23 @@
 
         const rows = pInfo.slice.map(function (u) {
           const isSelf = me && me.id === u.id;
+          const curTo = Number(u.sessionTimeoutMinutes || 0);
+          const timeoutOpts = SESSION_TIMEOUT_OPTIONS.map(function (m) {
+            return '<option value="' + m + '"' + (curTo === m ? ' selected' : '') + '>' + C.escapeHtml(formatTimeoutLabel(m, lang)) + '</option>';
+          }).join('');
           return '<tr>' +
             '<td><strong>' + C.escapeHtml(u.username) + '</strong>' + (isSelf ? ' <span class="meta-line">(you)</span>' : '') + '</td>' +
-            '<td>' + C.escapeHtml(u.displayName) + '</td>' +
+            '<td>' + C.escapeHtml(u.displayName || '-') + '</td>' +
             '<td>' + C.escapeHtml(u.role === 'admin' ? t('roleAdmin') : t('roleViewer')) + '</td>' +
             '<td><label class="row" style="gap:6px;"><input type="checkbox" data-uatt="' + C.escapeHtml(u.id) + '"' + (u.canViewAttachments ? ' checked' : '') + (!admin ? ' disabled' : '') + ' /> ' + (u.canViewAttachments ? 'Allowed' : 'Denied') + '</label></td>' +
+            '<td><select class="select" style="width:auto;min-width:155px;padding:4px 8px;font-size:12.5px;" data-utimeout="' + C.escapeHtml(u.id) + '"' + (!admin && !isSelf ? ' disabled' : '') + '>' + timeoutOpts + '</select></td>' +
             '<td class="tabular">' + C.escapeHtml(u.lastLogin ? C.formatDateTime(u.lastLogin, lang, state.settings.timezone) : '-') + '</td>' +
             '<td class="no-print">' + (admin && !isSelf ? '<button type="button" class="link-btn danger" data-udel="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(t('del')) + '</button>' : '—') + '</td>' +
           '</tr>';
+        }).join('');
+
+        const newTimeoutOpts = SESSION_TIMEOUT_OPTIONS.map(function (m) {
+          return '<option value="' + m + '"' + (m === 0 ? ' selected' : '') + '>' + C.escapeHtml(formatTimeoutLabel(m, lang)) + '</option>';
         }).join('');
 
         sec.innerHTML =
@@ -3779,8 +4319,9 @@
                 '<form id="newUserForm" class="form-grid">' +
                   '<div class="col-3"><label class="label">' + C.escapeHtml(t('username')) + '</label><input id="nuUser" class="input" required /></div>' +
                   '<div class="col-3"><label class="label">' + C.escapeHtml(t('displayName')) + '</label><input id="nuName" class="input" required /></div>' +
-                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('password')) + '</label><input id="nuPass" type="password" class="input" required minlength="4" /></div>' +
-                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('role')) + '</label><select id="nuRole" class="select"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div>' +
+                  '<div class="col-2"><label class="label">' + C.escapeHtml(t('password')) + '</label><input id="nuPass" type="password" class="input" required minlength="4" /></div>' +
+                  '<div class="col-2"><label class="label">' + C.escapeHtml(t('role')) + '</label><select id="nuRole" class="select"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div>' +
+                  '<div class="col-2"><label class="label">' + C.escapeHtml(t('sessionTimeoutLabel')) + '</label><select id="nuTimeout" class="select">' + newTimeoutOpts + '</select></div>' +
                   '<div class="col-12 between">' +
                     '<label class="row"><input type="checkbox" id="nuAtt" /> ' + C.escapeHtml(t('canViewAtt')) + '</label>' +
                     '<button type="submit" class="btn btn-primary">' + C.escapeHtml(t('createUser')) + '</button>' +
@@ -3789,7 +4330,7 @@
               '</div>'
             : '<div class="warn-banner">' + C.escapeHtml(t('usersDesc')) + '</div>') +
           '<div class="panel">' +
-            '<div class="table-wrap"><table><thead><tr><th>' + C.escapeHtml(t('username')) + '</th><th>' + C.escapeHtml(t('displayName')) + '</th><th>' + C.escapeHtml(t('role')) + '</th><th>' + C.escapeHtml(t('canViewAtt')) + '</th><th>' + C.escapeHtml(t('lastLogin')) + '</th><th class="no-print">' + C.escapeHtml(t('colActions')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '<div class="table-wrap"><table><thead><tr><th>' + C.escapeHtml(t('username')) + '</th><th>' + C.escapeHtml(t('displayName')) + '</th><th>' + C.escapeHtml(t('role')) + '</th><th>' + C.escapeHtml(t('canViewAtt')) + '</th><th>' + C.escapeHtml(t('sessionTimeoutLabel')) + '</th><th>' + C.escapeHtml(t('lastLogin')) + '</th><th class="no-print">' + C.escapeHtml(t('colActions')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
             renderPager('users', pInfo) +
           '</div>';
 
@@ -3800,18 +4341,36 @@
           const displayName = document.getElementById('nuName').value.trim();
           const password = document.getElementById('nuPass').value;
           const role = document.getElementById('nuRole').value;
+          const sessionTimeoutMinutes = Number(document.getElementById('nuTimeout').value || 0);
           const canViewAttachments = document.getElementById('nuAtt').checked;
           if (state.users.some(function (u) { return u.username.toLowerCase() === username.toLowerCase(); })) {
             toast('Username already exists', 'error'); return;
           }
           const h = await C.hashPassword(password);
-          const u = { id: 'u-' + Date.now(), username: username, displayName: displayName, role: role, canViewAttachments: canViewAttachments, salt: h.salt, passwordHash: h.hash, lastLogin: null, createdAt: new Date().toISOString() };
+          const u = {
+            id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            username: username, displayName: displayName, role: role,
+            canViewAttachments: canViewAttachments, sessionTimeoutMinutes: sessionTimeoutMinutes,
+            salt: h.salt, passwordHash: h.hash, lastLogin: null, createdAt: new Date().toISOString()
+          };
           state.users.push(u);
-          pushAudit('USER_CREATE', null, { username: username, role: role, canViewAttachments: canViewAttachments });
+          pushAudit('USER_CREATE', null, { username: username, role: role, canViewAttachments: canViewAttachments, sessionTimeoutMinutes: sessionTimeoutMinutes });
           persist();
           renderUsersTab();
           toast('User created', 'success');
         };
+        sec.querySelectorAll('[data-utimeout]').forEach(function (sel) {
+          sel.onchange = function () {
+            const u = state.users.find(function (x) { return x.id === sel.getAttribute('data-utimeout'); });
+            if (!u) return;
+            const before = Number(u.sessionTimeoutMinutes || 0);
+            u.sessionTimeoutMinutes = Number(sel.value || 0);
+            pushAudit('USER_TIMEOUT_UPDATE', { username: u.username, sessionTimeoutMinutes: before }, { username: u.username, sessionTimeoutMinutes: u.sessionTimeoutMinutes });
+            persist();
+            updateClocksAndSession();
+            toast((lang === 'en' ? 'Timeout updated for ' : 'อัปเดตเวลาออกจากระบบสำหรับ ') + u.username, 'success');
+          };
+        });
         sec.querySelectorAll('[data-uatt]').forEach(function (chk) {
           chk.onchange = function () {
             const u = state.users.find(function (x) { return x.id === chk.getAttribute('data-uatt'); });
@@ -3868,11 +4427,66 @@
         busy: false
       };
 
-      function clearDriveSession(nextStatus) {
+      function saveDriveSession(autoConnected) {
+        if (!state || !state.settings || state.settings.drivePersistMode === 'memory_only') {
+          try { localStorage.removeItem(DRIVE_SESSION_KEY); } catch (_) {}
+          return;
+        }
+        try {
+          localStorage.setItem(DRIVE_SESSION_KEY, JSON.stringify({
+            token: driveSync.token || null,
+            expiresAt: driveSync.expiresAt || 0,
+            connectedAt: driveSync.connectedAt || Date.now(),
+            lastSyncedAt: driveSync.lastSyncedAt || null,
+            dbFileId: driveSync.dbFileId || null,
+            autoConnected: autoConnected !== undefined ? Boolean(autoConnected) : Boolean(driveSync.autoConnected)
+          }));
+        } catch (_) {}
+      }
+
+      function clearDriveSession(nextStatus, removeStored) {
         driveSync.token = null;
         driveSync.expiresAt = 0;
         driveSync.status = nextStatus || 'disconnected';
+        if (removeStored) {
+          driveSync.autoConnected = false;
+          driveSync.connectedAt = 0;
+          try { localStorage.removeItem(DRIVE_SESSION_KEY); } catch (_) {}
+        } else {
+          saveDriveSession();
+        }
         if (driveSync.timer) { clearTimeout(driveSync.timer); driveSync.timer = null; }
+        updateDriveStatusUi();
+      }
+
+      function restoreDriveSession() {
+        const mode = (state && state.settings && state.settings.drivePersistMode) || 'disconnect_manual';
+        if (mode === 'memory_only') return;
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(DRIVE_SESSION_KEY) || 'null'); } catch (_) {}
+        if (!saved) return;
+        driveSync.lastSyncedAt = saved.lastSyncedAt || null;
+        driveSync.dbFileId = saved.dbFileId || null;
+        driveSync.connectedAt = saved.connectedAt || 0;
+        driveSync.autoConnected = Boolean(saved.autoConnected);
+        if (C.isDriveTokenReusable(saved, Date.now(), mode)) {
+          driveSync.token = saved.token;
+          driveSync.expiresAt = saved.expiresAt;
+          driveSync.status = 'synced';
+        } else if (saved.autoConnected && state.settings.googleClientId) {
+          driveSync.status = 'expired';
+          // Attempt one silent GIS renewal once script loads
+          let tries = 0;
+          const waitGis = setInterval(function () {
+            tries++;
+            if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+              clearInterval(waitGis);
+              trySilentDriveReconnect();
+            } else if (tries > 15) {
+              clearInterval(waitGis);
+            }
+          }, 400);
+        }
         updateDriveStatusUi();
       }
 
@@ -3896,18 +4510,27 @@
           else if (driveSync.status === 'pending') { box.classList.add('warn'); msg = t('driveStatusPending'); }
           else if (driveSync.status === 'expired') { box.classList.add('err'); msg = t('driveStatusExpired'); }
           else if (driveSync.status === 'error') { box.classList.add('err'); msg = t('driveStatusError') + (driveSync.lastError ? ': ' + driveSync.lastError : ''); }
-          const lastText = driveSync.lastSyncedAt
-            ? t('driveLastSync') + ': ' + C.formatDateTime(driveSync.lastSyncedAt, state.settings.lang, state.settings.timezone)
-            : '';
-          box.innerHTML = '<span>' + C.escapeHtml(msg) + '</span>' + (lastText ? '<span class="tabular" style="font-size:12px;">' + C.escapeHtml(lastText) + '</span>' : '');
+          const parts = [];
+          if (driveSync.token && driveSync.expiresAt > Date.now()) {
+            const minLeft = Math.max(1, Math.round((driveSync.expiresAt - Date.now()) / 60000));
+            parts.push(t('driveTokenLeft').replace('{min}', String(minLeft)));
+          }
+          if (driveSync.lastSyncedAt) {
+            parts.push(t('driveLastSync') + ': ' + C.formatDateTime(driveSync.lastSyncedAt, state.settings.lang, state.settings.timezone));
+          }
+          box.innerHTML = '<span>' + C.escapeHtml(msg) + '</span>' + (parts.length ? '<span class="tabular" style="font-size:12px;">' + C.escapeHtml(parts.join(' · ')) + '</span>' : '');
         }
         const connBtn = document.getElementById('btnDriveConnect');
         const disBtn = document.getElementById('btnDriveDisconnect');
         const pullBtn = document.getElementById('btnDrivePull');
         const pushBtn = document.getElementById('btnDrivePush');
         const connected = Boolean(driveSync.token);
-        if (connBtn) connBtn.disabled = driveSync.status === 'connecting' || driveSync.busy;
-        if (disBtn) disBtn.classList.toggle('hidden', !connected);
+        if (connBtn) {
+          connBtn.disabled = driveSync.status === 'connecting' || driveSync.busy;
+          const sp = connBtn.querySelector('span');
+          if (sp) sp.textContent = (!connected && driveSync.autoConnected) ? t('driveReconnectBtn') : t('driveSignIn');
+        }
+        if (disBtn) disBtn.classList.toggle('hidden', !connected && !driveSync.autoConnected);
         if (pullBtn) pullBtn.disabled = !connected || driveSync.busy;
         if (pushBtn) pushBtn.disabled = !connected || driveSync.busy;
       }
@@ -4186,6 +4809,36 @@
         }, 650);
       }
 
+      function trySilentDriveReconnect() {
+        const cid = state && state.settings && state.settings.googleClientId;
+        if (!cid || !window.google || !window.google.accounts || !window.google.accounts.oauth2) return;
+        const mode = state.settings.drivePersistMode || 'disconnect_manual';
+        if (mode === 'memory_only') return;
+        if (mode === '24h' && driveSync.connectedAt && (Date.now() - driveSync.connectedAt) > 86400000) return;
+        try {
+          const client = window.google.accounts.oauth2.initTokenClient({
+            client_id: cid,
+            scope: DRIVE_SCOPE,
+            callback: function (resp) {
+              if (!resp || resp.error || !resp.access_token) return;
+              driveSync.token = resp.access_token;
+              driveSync.expiresAt = Date.now() + Math.max(60, Number(resp.expires_in || 3600)) * 1000;
+              driveSync.autoConnected = true;
+              driveSync.status = 'synced';
+              saveDriveSession(true);
+              updateDriveStatusUi();
+              if (state.settings.driveAutoSync) pushDbToDrive(false);
+            },
+            error_callback: function () {
+              // Silent renewal blocked by browser — keep status as expired for 1-click reconnect
+              driveSync.status = 'expired';
+              updateDriveStatusUi();
+            }
+          });
+          client.requestAccessToken({ prompt: '' });
+        } catch (_) {}
+      }
+
       function connectGoogleDrive() {
         const inputEl = document.getElementById('driveClientIdInput');
         const rawId = inputEl ? inputEl.value : (state.settings.googleClientId || '');
@@ -4218,7 +4871,10 @@
               }
               driveSync.token = resp.access_token;
               driveSync.expiresAt = Date.now() + Math.max(60, Number(resp.expires_in || 3600)) * 1000;
+              driveSync.connectedAt = Date.now();
+              driveSync.autoConnected = true;
               driveSync.status = 'synced';
+              saveDriveSession(true);
               updateDriveStatusUi();
               pullDbFromDrive(true);
             },
@@ -4228,7 +4884,7 @@
               updateDriveStatusUi();
             }
           });
-          client.requestAccessToken({ prompt: 'consent' });
+          client.requestAccessToken({ prompt: driveSync.autoConnected ? '' : 'consent' });
         } catch (err) {
           driveSync.status = 'error';
           driveSync.lastError = err.message;
@@ -4276,10 +4932,16 @@
                 '<button type="button" class="btn" id="btnDrivePush">' + C.escapeHtml(t('drivePushBtn')) + '</button>' +
                 '<button type="button" class="btn btn-danger hidden" id="btnDriveDisconnect">' + C.escapeHtml(t('driveDisconnect')) + '</button>' +
               '</div>' +
-              '<div class="col-12"><label class="row" style="gap:8px;cursor:pointer;font-size:13px;">' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;font-size:13px;">' +
                 '<input type="checkbox" id="chkDriveAutoSync"' + (s.driveAutoSync ? ' checked' : '') + ' />' +
                 '<span>' + C.escapeHtml(t('driveAutoSyncLabel')) + '</span>' +
               '</label></div>' +
+              '<div class="col-6"><label class="label" for="selDrivePersist">' + C.escapeHtml(t('drivePersistLabel')) + '</label>' +
+                '<select id="selDrivePersist" class="select">' +
+                  '<option value="disconnect_manual"' + ((s.drivePersistMode || 'disconnect_manual') === 'disconnect_manual' ? ' selected' : '') + '>' + C.escapeHtml(t('drivePersistManual')) + '</option>' +
+                  '<option value="24h"' + (s.drivePersistMode === '24h' ? ' selected' : '') + '>' + C.escapeHtml(t('drivePersist24h')) + '</option>' +
+                  '<option value="memory_only"' + (s.drivePersistMode === 'memory_only' ? ' selected' : '') + '>' + C.escapeHtml(t('drivePersistRam')) + '</option>' +
+                '</select></div>' +
             '</div>' +
             '<div class="info-banner drive-setup-box">' +
               '<div style="font-weight:600;margin-bottom:4px;">' + C.escapeHtml(t('driveSetupTitle')) + '</div>' +
@@ -4316,6 +4978,12 @@
                 PALETTES.map(function (p) { return '<option value="' + p + '"' + (s.palette === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div>' +
               '<div class="col-4"><label class="label" for="setTz">' + C.escapeHtml(t('tzLabel')) + '</label><select id="setTz" class="select">' +
                 TIMEZONES.map(function (tz) { return '<option value="' + tz + '"' + (s.timezone === tz ? ' selected' : '') + '>' + tz + '</option>'; }).join('') + '</select></div>' +
+              '<div class="col-12"><label class="label" for="setMapsApiKey">' + C.escapeHtml(t('mapsApiKeyLabel')) + '</label>' +
+                '<div class="row" style="flex-wrap:nowrap;">' +
+                  '<input id="setMapsApiKey" type="password" class="input" value="' + C.escapeHtml(s.googleMapsApiKey || '') + '" placeholder="AIza..." autocomplete="off" />' +
+                  '<button type="button" class="btn btn-sm" id="btnToggleMapsKey">' + C.escapeHtml(t('showKey')) + '</button>' +
+                '</div>' +
+                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapsApiKeyHint')) + ' · <a class="link-btn" href="https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys?utm_campaign=gmp_mcp_codeassist_v1_aistudio" target="_blank" rel="noopener noreferrer">Restrict API Key Guide</a></div></div>' +
               '<div class="col-12"><label class="label" for="setApiKey">' + C.escapeHtml(t('apiKeyLabel')) + '</label>' +
                 '<div class="row" style="flex-wrap:nowrap;">' +
                   '<input id="setApiKey" type="password" class="input" value="' + C.escapeHtml(s.geminiApiKey || '') + '" autocomplete="off" />' +
@@ -4350,7 +5018,7 @@
         };
         document.getElementById('btnDriveConnect').onclick = connectGoogleDrive;
         document.getElementById('btnDriveDisconnect').onclick = function () {
-          clearDriveSession('disconnected');
+          clearDriveSession('disconnected', true);
           toast(t('driveStatusDisconnected'), 'success');
         };
         document.getElementById('btnDrivePull').onclick = function () { pullDbFromDrive(true); };
@@ -4359,10 +5027,20 @@
           state.settings.driveAutoSync = Boolean(e.target.checked);
           persist(true);
         };
+        document.getElementById('selDrivePersist').onchange = function (e) {
+          state.settings.drivePersistMode = e.target.value;
+          persist(true);
+          if (state.settings.drivePersistMode === 'memory_only') {
+            try { localStorage.removeItem(DRIVE_SESSION_KEY); } catch (_) {}
+          } else {
+            saveDriveSession();
+          }
+          toast('Drive persistence updated', 'success');
+        };
 
         document.getElementById('btnExportBackup').onclick = async function () {
           const pass = document.getElementById('backupPass').value;
-          const payload = { version: 1, settings: Object.assign({}, state.settings, { geminiApiKey: '' }), users: state.users, transactions: state.transactions, auditLogs: state.auditLogs };
+          const payload = { version: 1, settings: Object.assign({}, state.settings, { geminiApiKey: '', googleMapsApiKey: '' }), users: state.users, transactions: state.transactions, auditLogs: state.auditLogs };
           try {
             let outObj;
             if (pass) {
@@ -4395,8 +5073,8 @@
             }
             if (!isAdmin()) { toast('Only Admin can restore backup', 'error'); return; }
             state.transactions = data.transactions;
-            state.users = data.users;
-            if (data.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings, { geminiApiKey: state.settings.geminiApiKey });
+            state.users = C.normalizeUserIds(data.users);
+            if (data.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings, { geminiApiKey: state.settings.geminiApiKey, googleMapsApiKey: state.settings.googleMapsApiKey });
             if (Array.isArray(data.auditLogs)) state.auditLogs = data.auditLogs;
             pushAudit('BACKUP_RESTORE', null, { txCount: state.transactions.length, encrypted: obj.format === 'fintrack-encrypted-v1' });
             persist();
@@ -4420,6 +5098,12 @@
           applyRestoreRaw(document.getElementById('restoreJsonText').value);
         };
 
+        document.getElementById('btnToggleMapsKey').onclick = function (e) {
+          const inp = document.getElementById('setMapsApiKey');
+          const show = inp.type === 'password';
+          inp.type = show ? 'text' : 'password';
+          e.target.textContent = show ? t('hideKey') : t('showKey');
+        };
         document.getElementById('btnToggleKey').onclick = function (e) {
           const inp = document.getElementById('setApiKey');
           const show = inp.type === 'password';
@@ -4441,13 +5125,22 @@
         document.getElementById('settingsForm').onsubmit = function (e) {
           e.preventDefault();
           const before = Object.assign({}, state.settings);
+          const prevMapsKey = state.settings.googleMapsApiKey || '';
           state.settings.appName = document.getElementById('setAppName').value.trim() || 'FinTrack Cloud';
           state.settings.palette = document.getElementById('setPalette').value;
           state.settings.timezone = document.getElementById('setTz').value;
+          state.settings.googleMapsApiKey = document.getElementById('setMapsApiKey').value.trim();
           state.settings.geminiApiKey = document.getElementById('setApiKey').value.trim();
           sec.querySelectorAll('.shortcut-cap').forEach(function (inp) {
             state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
           });
+          if (state.settings.googleMapsApiKey !== prevMapsKey) {
+            gmpState.loadedKey = '';
+            gmpState.loadPromise = null;
+            gmpState.map = null;
+            gmpState.marker = null;
+            gmpState.latchedQuery = '';
+          }
           pushAudit('SETTINGS_UPDATE', before, state.settings);
           persist();
           renderChrome();
@@ -4623,6 +5316,7 @@
             if (!Array.isArray(state.transactions)) state.transactions = [];
             if (!Array.isArray(state.auditLogs)) state.auditLogs = [];
             if (!Array.isArray(state.users)) state.users = [];
+            state.users = C.normalizeUserIds(state.users);
             if (!state.updatedAt) state.updatedAt = new Date().toISOString();
           } catch (_) { state = await buildDefaultState(); persist(true); }
         } else {
@@ -4630,9 +5324,45 @@
           persist(true);
         }
 
+        // Case A Quota banner listener
+        window.addEventListener('gmp-quota-exceeded', function () {
+          const b = document.getElementById('gmpQuotaBanner');
+          if (b) b.classList.remove('hidden');
+        });
+        const dismissQ = document.getElementById('btnDismissGmpQuota');
+        if (dismissQ) dismissQ.onclick = function () { document.getElementById('gmpQuotaBanner').classList.add('hidden'); };
+
+        // Restore Drive connection if persisted (independent of app login)
+        restoreDriveSession();
+
+        // Restore app login session across F5/Refresh unless expired by user's configured timeout
+        let restoredSession = null;
+        try { restoredSession = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (_) {}
+        if (restoredSession && restoredSession.userId) {
+          const matchUser = state.users.find(function (u) { return u.id === restoredSession.userId; });
+          if (matchUser && !C.isSessionExpired(restoredSession, matchUser, Date.now())) {
+            session = {
+              userId: matchUser.id,
+              startedAt: Number(restoredSession.startedAt || Date.now()),
+              prevLogin: restoredSession.prevLogin || matchUser.lastLogin || null,
+              lastActiveAt: Date.now()
+            };
+            activeTab = restoredSession.activeTab || 'transactions';
+            saveSessionState();
+          } else {
+            clearSessionState();
+          }
+        }
+
         bootReady = true;
         if (submitBtn) submitBtn.disabled = false;
         renderChrome();
+
+        if (session) {
+          document.getElementById('loginView').classList.add('hidden');
+          document.getElementById('appView').classList.remove('hidden');
+          switchTab(activeTab);
+        }
 
         document.getElementById('loginLangToggle').onclick = toggleLang;
         document.getElementById('topbarLangToggle').onclick = toggleLang;
@@ -4674,7 +5404,8 @@
           errEl.classList.add('hidden');
           const prevLogin = user.lastLogin;
           user.lastLogin = new Date().toISOString();
-          session = { userId: user.id, startedAt: Date.now(), prevLogin: prevLogin };
+          session = { userId: user.id, startedAt: Date.now(), prevLogin: prevLogin, lastActiveAt: Date.now() };
+          saveSessionState();
           pushAudit('AUTH_LOGIN', null, { username: user.username, role: user.role });
           persist();
           document.getElementById('loginView').classList.add('hidden');
@@ -4684,16 +5415,13 @@
         };
 
         document.getElementById('btnLogout').onclick = function () {
-          if (currentUser()) pushAudit('AUTH_LOGOUT', null, { username: currentUser().username });
-          persist(true);
-          clearDriveSession('disconnected');
-          session = null;
-          selectedIds.clear();
-          document.getElementById('appView').classList.add('hidden');
-          document.getElementById('loginView').classList.remove('hidden');
-          document.getElementById('loginPassword').value = '';
-          renderChrome();
+          const keepDrive = state && state.settings && state.settings.drivePersistMode !== 'memory_only' && Boolean(driveSync.token || driveSync.autoConnected);
+          forceAppLogout('AUTH_LOGOUT', keepDrive ? t('driveStillConnectedLogout') : '');
         };
+
+        ['click', 'keydown', 'input'].forEach(function (evtName) {
+          window.addEventListener(evtName, function () { if (session) touchSessionActivity(false); }, { passive: true });
+        });
 
         window.addEventListener('keydown', function (e) {
           if (e.key === 'Escape') { closeModal(); return; }
