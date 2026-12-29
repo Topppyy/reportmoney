@@ -299,12 +299,12 @@
 
     /* App Layout */
     .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 40;
+      position: static;
+      z-index: 43;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
     }
+    .topbar.is-sticky { position: sticky; top: 0; }
     .topbar-inner {
       max-width: 1380px;
       margin: 0 auto;
@@ -321,18 +321,21 @@
       white-space: nowrap; flex-shrink: 0;
     }
     .clocks {
-      display: flex; align-items: center; gap: 14px;
+      display: flex; align-items: center; gap: 8px;
       font-size: 12.5px; color: var(--text-muted);
-      white-space: nowrap;
+      white-space: nowrap; flex-wrap: wrap; justify-content: center;
     }
     .clock-sep { color: var(--border-strong); }
     .topbar-actions {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     }
     .session-bar {
+      position: static;
+      z-index: 42;
       background: var(--surface-2);
       border-bottom: 1px solid var(--border);
     }
+    .session-bar.is-sticky { position: sticky; top: var(--sticky-session-top, 0px); }
     .session-inner {
       max-width: 1380px;
       margin: 0 auto;
@@ -350,9 +353,17 @@
 
     /* Tabs */
     .tabs-bar {
+      position: static;
+      z-index: 41;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding: 0 max(14px, calc((100% - 1340px) / 2));
     }
+    .tabs-bar.is-sticky { position: sticky; top: var(--sticky-tabs-top, 0px); }
     .tabs-inner {
       max-width: 1380px;
       margin: 0 auto;
@@ -812,7 +823,6 @@
       .topbar-inner, .session-inner, .tabs-inner, .main { padding-left: 14px; padding-right: 14px; }
       .clocks { font-size: 11.5px; gap: 8px; }
       .login-card { padding: 24px 20px; }
-      .topbar { position: static; }
     }
 
     /* Google Drive Sync & Official-style Google Sign-In Button */
@@ -867,7 +877,7 @@
     /* Print Styles */
     @media print {
       body { background: #fff !important; color: #000 !important; font-size: 11pt; }
-      .topbar, .session-bar, .tabs-bar, .no-print, .toast-stack, .modal-backdrop, .pager { display: none !important; }
+      .topbar, .session-bar, .tabs-bar, .no-print, .toast-stack, .modal-backdrop, .pager, .tz-dock, .tz-floating { display: none !important; }
       .main { max-width: 100%; padding: 0; }
       .panel { border: 1px solid #ccc; box-shadow: none; break-inside: avoid; }
       .print-header {
@@ -1013,6 +1023,131 @@
     .cal-day.muted { color: var(--text-subtle); opacity: 0.55; }
     .cal-day.today { border-color: var(--accent); font-weight: 700; }
     .cal-day.selected { background: var(--accent); color: #FFFFFF; font-weight: 700; }
+
+    /* Configurable Sticky Table Headers */
+    html.sticky-table-headers .table-wrap { max-height: 70vh; overflow: auto; }
+    html.sticky-table-headers .table-wrap thead th {
+      position: sticky; top: 0; z-index: 4;
+      background: var(--surface-2);
+      box-shadow: inset 0 -1px 0 var(--border-strong);
+    }
+
+    /* Multi-Timezone Clocks, Edge Docks & Draggable Floating Popup */
+    .tz-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 6px;
+      font-size: 12px; font-weight: 500; line-height: 1.45;
+      color: var(--text-muted); background: transparent;
+      border: 1px solid transparent; white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .tz-pill.has-bg { border-color: rgba(15, 23, 42, 0.1); }
+    html.dark .tz-pill.has-bg { border-color: rgba(255, 255, 255, 0.16); }
+    .tz-pill-label { font-weight: 600; opacity: 0.94; }
+    .tz-pill-time { font-variant-numeric: tabular-nums; }
+    .tz-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .tz-icon svg { width: 14px; height: 14px; display: block; }
+    .tz-icon.day { color: #D97706; }
+    html.dark .tz-icon.day { color: #FBBF24; }
+    .tz-icon.night { color: #4F46E5; }
+    html.dark .tz-icon.night { color: #A5B4FC; }
+
+    .tz-dock {
+      z-index: 46; display: flex; gap: 6px; align-items: center;
+      background: color-mix(in srgb, var(--surface) 95%, transparent);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-strong);
+    }
+    .tz-dock-top {
+      position: sticky; top: 0; z-index: 46;
+      width: 100%; justify-content: center; flex-wrap: wrap;
+      padding: 5px 14px; border-left: 0; border-right: 0; border-top: 0;
+    }
+    .tz-dock-bottom {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      justify-content: center; flex-wrap: wrap;
+      padding: 6px 14px; border-left: 0; border-right: 0; border-bottom: 0;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.14);
+    }
+    .tz-dock-left, .tz-dock-right {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      flex-direction: column; align-items: stretch;
+      padding: 6px; border-radius: 10px;
+      max-width: 210px; max-height: 75vh; overflow-y: auto;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+    .tz-dock-left { left: 8px; }
+    .tz-dock-right { right: 8px; }
+    .tz-dock-left .tz-pill, .tz-dock-right .tz-pill {
+      justify-content: space-between; font-size: 11.5px; padding: 4px 8px;
+    }
+    @media (max-width: 760px) {
+      .tz-dock-left, .tz-dock-right {
+        top: auto; bottom: 52px; transform: none; max-width: calc(50vw - 14px);
+      }
+      .tz-dock-left .tz-pill, .tz-dock-right .tz-pill {
+        white-space: normal; font-size: 11px; flex-wrap: wrap;
+      }
+    }
+
+    .tz-floating {
+      position: fixed; z-index: 65; min-width: 228px; max-width: min(360px, calc(100vw - 24px));
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.28);
+      overflow: hidden;
+      user-select: none;
+    }
+    .tz-floating-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      cursor: grab; touch-action: none;
+      font-size: 13px; font-weight: 600; line-height: 1.5; color: var(--text);
+    }
+    .tz-floating-head:active { cursor: grabbing; }
+    .tz-floating-body {
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .tz-floating-body .tz-pill {
+      justify-content: space-between; padding: 5px 9px; font-size: 12.5px; width: 100%;
+    }
+    .tz-floating-acts { display: flex; align-items: center; gap: 4px; }
+    .tz-mini-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+      border-radius: 5px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.3;
+    }
+    .tz-mini-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+    /* Appearance Studio: Timezone Manager & Sticky Row Controls */
+    .tz-preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tz-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .tz-item-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-2); padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .tz-item-top {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between;
+    }
+    .tz-item-controls {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px; align-items: end;
+    }
+    .sticky-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;
+      margin-bottom: 12px;
+    }
+    .sticky-opt-card {
+      display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-2); transition: border-color var(--transition);
+    }
+    .sticky-opt-card:hover { border-color: var(--accent); }
+    .sticky-opt-card input { margin-top: 3px; flex-shrink: 0; }
+    .sticky-opt-title { font-size: 13px; font-weight: 600; color: var(--text); display: block; }
+    .sticky-opt-desc { font-size: 11.5px; color: var(--text-subtle); display: block; margin-top: 2px; line-height: 1.45; }
+    body.has-tz-bottom { padding-bottom: 48px; }
   </style>
 </head>
 <body>
@@ -1070,13 +1205,14 @@
 
   <!-- Main Workspace -->
   <div id="appView" class="hidden">
-    <header class="topbar no-print">
+    <div id="tzDockTop" class="tz-dock tz-dock-top no-print hidden" aria-label="World clocks top"></div>
+    <header class="topbar no-print" id="appTopbar">
       <div class="topbar-inner">
         <div class="topbar-brand">
           <div class="brand-mark" style="width:28px;height:28px;font-size:14px;" aria-hidden="true">F</div>
           <span id="topbarBrandName">FinTrack Cloud</span>
         </div>
-        <div class="clocks tabular" aria-label="Live clocks">
+        <div class="clocks tabular" id="topbarClocks" aria-label="Live clocks">
           <span id="clockLocal">--:--:--</span>
           <span class="clock-sep" aria-hidden="true">|</span>
           <span id="clockUtc">UTC+0 --:--:--</span>
@@ -1121,6 +1257,20 @@
       <section id="tab-appearance" class="tab-panel hidden" role="tabpanel"></section>
       <section id="tab-settings" class="tab-panel hidden" role="tabpanel"></section>
     </main>
+
+    <div id="tzDockLeft" class="tz-dock tz-dock-left no-print hidden" aria-label="World clocks left"></div>
+    <div id="tzDockRight" class="tz-dock tz-dock-right no-print hidden" aria-label="World clocks right"></div>
+    <div id="tzDockBottom" class="tz-dock tz-dock-bottom no-print hidden" aria-label="World clocks bottom"></div>
+    <div id="tzFloatingWidget" class="tz-floating no-print hidden" aria-label="Floating world clocks">
+      <div class="tz-floating-head" id="tzFloatingHandle">
+        <span id="tzFloatingTitle">นาฬิกาโลก</span>
+        <div class="tz-floating-acts">
+          <button type="button" class="tz-mini-btn" id="btnTzFloatMin" title="Minimize/Expand">−</button>
+          <button type="button" class="tz-mini-btn" id="btnTzFloatCfg" title="Configure">⚙</button>
+        </div>
+      </div>
+      <div class="tz-floating-body" id="tzFloatingBody"></div>
+    </div>
   </div>
 
   <!-- Modal Container -->
@@ -2654,6 +2804,134 @@
           '<path d="' + paths.join('') + '" fill="#000000"/></svg>';
       }
 
+      // Multi-Timezone Clocks & Sticky Row Helpers
+      const VALID_CLOCK_SLOTS = ['topbar', 'top', 'left', 'right', 'bottom', 'floating'];
+      function isValidTimeZone(tz) {
+        const s = String(tz || '').trim();
+        if (!s) return false;
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: s });
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+      function getTimezoneDayNight(dateInput, tz) {
+        const d = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+        const zone = isValidTimeZone(tz) ? String(tz).trim() : 'UTC';
+        let hour = d.getUTCHours();
+        try {
+          const hs = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(d);
+          const parsed = parseInt(hs, 10);
+          if (isFinite(parsed)) hour = parsed === 24 ? 0 : parsed;
+        } catch (_) {}
+        const isDay = hour >= 6 && hour < 18;
+        return {
+          hour: hour,
+          isDay: isDay,
+          phase: isDay ? 'day' : 'night',
+          icon: isDay ? 'sun' : 'moon',
+          labelTh: isDay ? 'กลางวัน' : 'กลางคืน',
+          labelEn: isDay ? 'Day' : 'Night'
+        };
+      }
+      function formatClockEntry(dateInput, tz, lang, showDate, showSeconds) {
+        const d = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+        const zone = isValidTimeZone(tz) ? String(tz).trim() : 'UTC';
+        const isUtc = zone.toUpperCase() === 'UTC';
+        const locale = isUtc ? 'en-GB' : (lang === 'en' ? 'en-US' : 'th-TH-u-ca-buddhist');
+        const opts = {
+          timeZone: zone,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        };
+        if (showSeconds !== false) opts.second = '2-digit';
+        if (showDate !== false) { opts.month = 'short'; opts.day = 'numeric'; }
+        try {
+          let out = new Intl.DateTimeFormat(locale, opts).format(d);
+          out = out.replace(/\b24:/g, '00:');
+          return out;
+        } catch (_) {
+          return d.toISOString().slice(11, showSeconds === false ? 16 : 19);
+        }
+      }
+      function normalizeClockConfig(raw, fallbackTz) {
+        const defTz = isValidTimeZone(fallbackTz) ? String(fallbackTz).trim() : 'Asia/Bangkok';
+        const defItems = [
+          { id: 'tz-default-local', tz: defTz, label: defTz === 'UTC' ? 'UTC+0' : defTz.split('/').pop().replace(/_/g, ' '), region: defTz.indexOf('Europe') === 0 ? 'europe' : (defTz === 'UTC' ? 'utc' : 'asia'), enabled: true, slot: 'topbar', color: '', bg: '', showIcon: true },
+          { id: 'tz-default-utc', tz: 'UTC', label: 'UTC+0', region: 'utc', enabled: true, slot: 'topbar', color: '', bg: '', showIcon: true }
+        ];
+        const cfg = (raw && typeof raw === 'object') ? raw : {};
+        const seen = new Set();
+        const items = [];
+        if (Array.isArray(cfg.items)) {
+          cfg.items.forEach(function (it, idx) {
+            if (!it || typeof it !== 'object') return;
+            const tz = String(it.tz || '').trim();
+            if (!isValidTimeZone(tz)) return;
+            let id = String(it.id || ('tz-' + idx + '-' + tz)).replace(/[^a-zA-Z0-9_-]/g, '_');
+            while (seen.has(id)) id += '_1';
+            seen.add(id);
+            const slot = VALID_CLOCK_SLOTS.indexOf(it.slot) !== -1 ? it.slot : 'topbar';
+            items.push({
+              id: id,
+              tz: tz,
+              label: String(it.label || tz.split('/').pop().replace(/_/g, ' ')).trim().slice(0, 32),
+              region: String(it.region || 'custom'),
+              enabled: it.enabled !== false,
+              slot: slot,
+              color: it.color ? (parseColorInput(it.color) || '') : '',
+              bg: it.bg ? (parseColorInput(it.bg) || '') : '',
+              showIcon: it.showIcon !== false
+            });
+          });
+        }
+        const finalItems = items.length ? items : (Array.isArray(cfg.items) ? [] : defItems);
+        const fp = (cfg.floatingPos && typeof cfg.floatingPos === 'object') ? cfg.floatingPos : {};
+        const fx = Number(fp.x);
+        const fy = Number(fp.y);
+        return {
+          showDayNightIcon: cfg.showDayNightIcon !== false,
+          showDate: cfg.showDate !== false,
+          showSeconds: cfg.showSeconds !== false,
+          floatingMinimized: Boolean(cfg.floatingMinimized),
+          floatingBg: cfg.floatingBg ? (parseColorInput(cfg.floatingBg) || '') : '',
+          floatingColor: cfg.floatingColor ? (parseColorInput(cfg.floatingColor) || '') : '',
+          floatingPos: {
+            x: isFinite(fx) ? Math.max(0, fx) : -1,
+            y: isFinite(fy) ? Math.max(0, fy) : 16
+          },
+          items: finalItems
+        };
+      }
+      function normalizeStickyRows(raw) {
+        const src = (raw && typeof raw === 'object') ? raw : {};
+        return {
+          topbar: src.topbar !== undefined ? Boolean(src.topbar) : true,
+          sessionBar: Boolean(src.sessionBar),
+          tabsBar: Boolean(src.tabsBar),
+          tableHeader: Boolean(src.tableHeader)
+        };
+      }
+      function computeStickyOffsets(flags, heights) {
+        const f = normalizeStickyRows(flags);
+        const h = heights || {};
+        let offset = Math.max(0, Number(h.tzDockTop) || 0);
+        const topbarTop = offset;
+        if (f.topbar) offset += Math.max(0, Number(h.topbar) || 0);
+        const sessionTop = offset;
+        if (f.sessionBar) offset += Math.max(0, Number(h.sessionBar) || 0);
+        const tabsTop = offset;
+        if (f.tabsBar) offset += Math.max(0, Number(h.tabsBar) || 0);
+        return {
+          topbarTop: topbarTop,
+          sessionTop: sessionTop,
+          tabsTop: tabsTop,
+          totalTopOffset: offset
+        };
+      }
+
       root.FinTrackCore = {
         escapeHtml: escapeHtml,
         safeUrl: safeUrl,
@@ -2719,7 +2997,13 @@
         buildOtpAuthUri: buildOtpAuthUri,
         generateRecoveryCodes: generateRecoveryCodes,
         generateQrMatrix: generateQrMatrix,
-        renderQrSvg: renderQrSvg
+        renderQrSvg: renderQrSvg,
+        isValidTimeZone: isValidTimeZone,
+        getTimezoneDayNight: getTimezoneDayNight,
+        formatClockEntry: formatClockEntry,
+        normalizeClockConfig: normalizeClockConfig,
+        normalizeStickyRows: normalizeStickyRows,
+        computeStickyOffsets: computeStickyOffsets
       };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* @core-end */
@@ -2734,6 +3018,31 @@
       const SESSION_TIMEOUT_OPTIONS = [0, 15, 30, 60, 480, 1440, 10080];
       const PALETTES = ['teal', 'blue', 'indigo', 'purple', 'emerald', 'rose'];
       const TIMEZONES = ['Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'UTC', 'Europe/London', 'America/New_York', 'America/Los_Angeles'];
+      const WORLD_TIMEZONES = [
+        { tz: 'Asia/Bangkok', labelTh: 'กรุงเทพฯ (เอเชีย)', labelEn: 'Bangkok', region: 'asia' },
+        { tz: 'Asia/Singapore', labelTh: 'สิงคโปร์ (เอเชีย)', labelEn: 'Singapore', region: 'asia' },
+        { tz: 'Asia/Tokyo', labelTh: 'โตเกียว (เอเชีย)', labelEn: 'Tokyo', region: 'asia' },
+        { tz: 'Asia/Seoul', labelTh: 'โซล (เอเชีย)', labelEn: 'Seoul', region: 'asia' },
+        { tz: 'Asia/Hong_Kong', labelTh: 'ฮ่องกง (เอเชีย)', labelEn: 'Hong Kong', region: 'asia' },
+        { tz: 'Asia/Taipei', labelTh: 'ไทเป (เอเชีย)', labelEn: 'Taipei', region: 'asia' },
+        { tz: 'Asia/Shanghai', labelTh: 'เซี่ยงไฮ้ (เอเชีย)', labelEn: 'Shanghai', region: 'asia' },
+        { tz: 'Asia/Kolkata', labelTh: 'อินเดีย/โกลกาตา (เอเชีย)', labelEn: 'India (IST)', region: 'asia' },
+        { tz: 'Asia/Dubai', labelTh: 'ดูไบ (ตะวันออกกลาง)', labelEn: 'Dubai', region: 'asia' },
+        { tz: 'Europe/London', labelTh: 'ลอนดอน (ยุโรป)', labelEn: 'London', region: 'europe' },
+        { tz: 'Europe/Paris', labelTh: 'ปารีส (ยุโรป)', labelEn: 'Paris', region: 'europe' },
+        { tz: 'Europe/Berlin', labelTh: 'เบอร์ลิน (ยุโรป)', labelEn: 'Berlin', region: 'europe' },
+        { tz: 'Europe/Zurich', labelTh: 'ซูริก (ยุโรป)', labelEn: 'Zurich', region: 'europe' },
+        { tz: 'Europe/Rome', labelTh: 'โรม (ยุโรป)', labelEn: 'Rome', region: 'europe' },
+        { tz: 'Europe/Moscow', labelTh: 'มอสโก (ยุโรป)', labelEn: 'Moscow', region: 'europe' },
+        { tz: 'UTC', labelTh: 'เวลาสากลโลก (UTC+0)', labelEn: 'UTC+0', region: 'utc' },
+        { tz: 'America/New_York', labelTh: 'นิวยอร์ก (อเมริกา)', labelEn: 'New York', region: 'americas' },
+        { tz: 'America/Chicago', labelTh: 'ชิคาโก (อเมริกา)', labelEn: 'Chicago', region: 'americas' },
+        { tz: 'America/Los_Angeles', labelTh: 'ลอสแอนเจลิส (อเมริกา)', labelEn: 'Los Angeles', region: 'americas' },
+        { tz: 'America/Toronto', labelTh: 'โตรอนโต (อเมริกา)', labelEn: 'Toronto', region: 'americas' },
+        { tz: 'Australia/Sydney', labelTh: 'ซิดนีย์ (โอเชียเนีย)', labelEn: 'Sydney', region: 'oceania' },
+        { tz: 'Pacific/Auckland', labelTh: 'โอ๊คแลนด์ (โอเชียเนีย)', labelEn: 'Auckland', region: 'oceania' }
+      ];
+      const DEFAULT_STICKY_ROWS = { topbar: true, sessionBar: false, tabsBar: false, tableHeader: false };
       const PAGE_SIZES = [10, 20, 30, 40, 50, 100];
       const CHART_COLORS = ['#0d9488', '#2563eb', '#7c3aed', '#e11d48', '#d97706', '#059669', '#4f46e5', '#0891b2', '#64748b'];
 
@@ -3386,7 +3695,21 @@
         googleClientId: '',
         driveAutoSync: true,
         drivePersistMode: 'disconnect_manual',
-        shortcuts: { undo: 'Ctrl+Z', redo: 'Ctrl+Y', newEntry: 'Alt+N', search: 'Ctrl+K' }
+        shortcuts: { undo: 'Ctrl+Z', redo: 'Ctrl+Y', newEntry: 'Alt+N', search: 'Ctrl+K' },
+        clockConfig: {
+          showDayNightIcon: true,
+          showDate: true,
+          showSeconds: true,
+          floatingMinimized: false,
+          floatingBg: '',
+          floatingColor: '',
+          floatingPos: { x: -1, y: 16 },
+          items: [
+            { id: 'tz-bangkok', tz: 'Asia/Bangkok', label: 'Bangkok', region: 'asia', enabled: true, slot: 'topbar', color: '', bg: '', showIcon: true },
+            { id: 'tz-utc', tz: 'UTC', label: 'UTC+0', region: 'utc', enabled: true, slot: 'topbar', color: '', bg: '', showIcon: true }
+          ]
+        },
+        stickyRows: Object.assign({}, DEFAULT_STICKY_ROWS)
       };
 
       function todayISO() {
@@ -3873,6 +4196,8 @@
         if (loginBrand) loginBrand.textContent = s.appName;
         if (topBrand) topBrand.textContent = s.appName;
         if (printBrand) printBrand.textContent = s.appName;
+        if (typeof renderTimezoneClocks === 'function') renderTimezoneClocks();
+        if (typeof applyStickyRows === 'function') applyStickyRows();
       }
 
       function toast(msg, kind) {
@@ -4058,23 +4383,204 @@
         if (messageText) toast(messageText, reasonAction === 'AUTH_SESSION_EXPIRED' ? 'error' : 'success');
       }
 
+      function getClockConfig() {
+        return C.normalizeClockConfig(state.settings.clockConfig, state.settings.timezone || 'Asia/Bangkok');
+      }
+      function getStickyRows() {
+        return C.normalizeStickyRows(state.settings.stickyRows);
+      }
+      function tzIconSvg(phase) {
+        if (phase === 'day') {
+          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.28"/>' +
+            '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+        }
+        return '<svg viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      }
+      function applyStickyRows() {
+        const flags = getStickyRows();
+        const html = document.documentElement;
+        const dockTop = document.getElementById('tzDockTop');
+        const topbar = document.getElementById('appTopbar');
+        const sessionBar = document.querySelector('.session-bar');
+        const tabsBar = document.getElementById('mainTabs');
+        if (topbar) topbar.classList.toggle('is-sticky', flags.topbar);
+        if (sessionBar) sessionBar.classList.toggle('is-sticky', flags.sessionBar);
+        if (tabsBar) tabsBar.classList.toggle('is-sticky', flags.tabsBar);
+        html.classList.toggle('sticky-table-headers', flags.tableHeader);
+
+        const hDockTop = (dockTop && !dockTop.classList.contains('hidden')) ? Math.ceil(dockTop.getBoundingClientRect().height) : 0;
+        const hTopbar = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 0;
+        const hSession = sessionBar ? Math.ceil(sessionBar.getBoundingClientRect().height) : 0;
+        const hTabs = tabsBar ? Math.ceil(tabsBar.getBoundingClientRect().height) : 0;
+        const offsets = C.computeStickyOffsets(flags, {
+          tzDockTop: hDockTop, topbar: hTopbar, sessionBar: hSession, tabsBar: hTabs
+        });
+        if (topbar) topbar.style.top = flags.topbar ? (offsets.topbarTop + 'px') : '';
+        html.style.setProperty('--sticky-session-top', offsets.sessionTop + 'px');
+        html.style.setProperty('--sticky-tabs-top', offsets.tabsTop + 'px');
+        html.style.setProperty('--sticky-top-offset', offsets.totalTopOffset + 'px');
+      }
+
+      let floatingBound = false;
+      function clampFloatingPosition(el) {
+        if (!el || el.classList.contains('hidden')) return;
+        const cfg = getClockConfig();
+        const rect = el.getBoundingClientRect();
+        const w = rect.width || 240;
+        const h = rect.height || 90;
+        const maxX = Math.max(8, window.innerWidth - w - 8);
+        const maxY = Math.max(8, window.innerHeight - h - 8);
+        let x = cfg.floatingPos.x;
+        let y = cfg.floatingPos.y;
+        if (x < 0) x = maxX - 12;
+        x = Math.max(8, Math.min(maxX, x));
+        y = Math.max(8, Math.min(maxY, y));
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.right = 'auto';
+      }
+      function bindFloatingClockWidget() {
+        if (floatingBound) return;
+        floatingBound = true;
+        const el = document.getElementById('tzFloatingWidget');
+        const handle = document.getElementById('tzFloatingHandle');
+        const minBtn = document.getElementById('btnTzFloatMin');
+        const cfgBtn = document.getElementById('btnTzFloatCfg');
+        if (!el || !handle) return;
+
+        let dragging = false, startX = 0, startY = 0, origX = 0, origY = 0;
+        handle.addEventListener('pointerdown', function (e) {
+          if (e.target && e.target.closest('button')) return;
+          dragging = true;
+          const rect = el.getBoundingClientRect();
+          startX = e.clientX; startY = e.clientY;
+          origX = rect.left; origY = rect.top;
+          if (handle.setPointerCapture) try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+          e.preventDefault();
+        });
+        window.addEventListener('pointermove', function (e) {
+          if (!dragging) return;
+          const rect = el.getBoundingClientRect();
+          const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+          const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+          const nx = Math.max(8, Math.min(maxX, origX + (e.clientX - startX)));
+          const ny = Math.max(8, Math.min(maxY, origY + (e.clientY - startY)));
+          el.style.left = nx + 'px';
+          el.style.top = ny + 'px';
+          el.style.right = 'auto';
+        });
+        window.addEventListener('pointerup', function () {
+          if (!dragging) return;
+          dragging = false;
+          const rect = el.getBoundingClientRect();
+          const cfg = getClockConfig();
+          cfg.floatingPos = { x: Math.round(rect.left), y: Math.round(rect.top) };
+          state.settings.clockConfig = cfg;
+          persist();
+        });
+        if (minBtn) minBtn.onclick = function () {
+          const cfg = getClockConfig();
+          cfg.floatingMinimized = !cfg.floatingMinimized;
+          state.settings.clockConfig = cfg;
+          persist();
+          renderTimezoneClocks();
+        };
+        if (cfgBtn) cfgBtn.onclick = function () {
+          if (session) switchTab('appearance');
+        };
+      }
+
+      let lastClockLayoutSig = '';
+      function renderTimezoneClocks(nowDate) {
+        const now = nowDate instanceof Date ? nowDate : new Date();
+        const cfg = getClockConfig();
+        const lang = state.settings.lang || 'th';
+        const isDark = document.documentElement.classList.contains('dark');
+        const enabled = (cfg.items || []).filter(function (it) { return it.enabled; });
+
+        const buckets = { topbar: [], top: [], left: [], right: [], bottom: [], floating: [] };
+        enabled.forEach(function (it) {
+          if (buckets[it.slot]) buckets[it.slot].push(it);
+          else buckets.topbar.push(it);
+        });
+
+        const buildPillHtml = function (it, idx) {
+          const dn = C.getTimezoneDayNight(now, it.tz);
+          const timeText = C.formatClockEntry(now, it.tz, lang, cfg.showDate, cfg.showSeconds);
+          const showIc = cfg.showDayNightIcon && it.showIcon !== false;
+          const styleParts = [];
+          const hasCustomBg = Boolean(it.bg);
+          if (hasCustomBg) styleParts.push('background:' + it.bg);
+          if (it.color) {
+            styleParts.push('color:' + (hasCustomBg ? it.color : C.ensureDarkReadable(it.color, isDark)));
+          } else if (hasCustomBg) {
+            styleParts.push('color:' + C.pickReadableText(it.bg));
+          }
+          const titleTxt = it.tz + ' · ' + (lang === 'en' ? dn.labelEn : dn.labelTh);
+          const icHtml = showIc
+            ? '<span class="tz-icon ' + dn.phase + '" title="' + C.escapeHtml(lang === 'en' ? dn.labelEn : dn.labelTh) + '">' + tzIconSvg(dn.phase) + '</span>'
+            : '';
+          return '<span class="tz-pill' + (hasCustomBg ? ' has-bg' : '') + '" data-tz-id="' + C.escapeHtml(it.id) + '" title="' + C.escapeHtml(titleTxt) + '"' +
+            (styleParts.length ? ' style="' + styleParts.join(';') + '"' : '') + '>' +
+            icHtml +
+            '<span class="tz-pill-label">' + C.escapeHtml(it.label || it.tz) + '</span> ' +
+            '<span class="tz-pill-time">' + C.escapeHtml(timeText) + '</span>' +
+          '</span>';
+        };
+
+        const renderSlot = function (el, list, useSep) {
+          if (!el) return;
+          if (!list.length) {
+            el.classList.add('hidden');
+            el.innerHTML = '';
+            return;
+          }
+          el.classList.remove('hidden');
+          const sep = useSep ? '<span class="clock-sep" aria-hidden="true">|</span>' : '';
+          el.innerHTML = list.map(function (it, i) { return buildPillHtml(it, i); }).join(sep);
+        };
+
+        const topbarClocks = document.getElementById('topbarClocks');
+        renderSlot(topbarClocks, buckets.topbar, true);
+        renderSlot(document.getElementById('tzDockTop'), buckets.top, false);
+        renderSlot(document.getElementById('tzDockLeft'), buckets.left, false);
+        renderSlot(document.getElementById('tzDockRight'), buckets.right, false);
+        renderSlot(document.getElementById('tzDockBottom'), buckets.bottom, false);
+        document.body.classList.toggle('has-tz-bottom', buckets.bottom.length > 0 && Boolean(session));
+
+        const floatEl = document.getElementById('tzFloatingWidget');
+        const floatBody = document.getElementById('tzFloatingBody');
+        const floatTitle = document.getElementById('tzFloatingTitle');
+        const minBtn = document.getElementById('btnTzFloatMin');
+        if (floatEl && floatBody) {
+          if (!buckets.floating.length || !session) {
+            floatEl.classList.add('hidden');
+          } else {
+            bindFloatingClockWidget();
+            floatEl.classList.remove('hidden');
+            if (floatTitle) floatTitle.textContent = lang === 'en' ? 'World Clocks' : 'นาฬิกาโลก';
+            if (minBtn) minBtn.textContent = cfg.floatingMinimized ? '+' : '−';
+            floatEl.style.background = cfg.floatingBg || '';
+            floatEl.style.color = cfg.floatingColor || '';
+            floatBody.classList.toggle('hidden', Boolean(cfg.floatingMinimized));
+            floatBody.innerHTML = buckets.floating.map(function (it, i) { return buildPillHtml(it, i); }).join('');
+            const sig = buckets.floating.map(function (it) { return it.id; }).join(',') + ':' + (cfg.floatingMinimized ? 1 : 0);
+            if (sig !== lastClockLayoutSig) {
+              lastClockLayoutSig = sig;
+              clampFloatingPosition(floatEl);
+            }
+          }
+        }
+        const dockTop = document.getElementById('tzDockTop');
+        if (dockTop && !dockTop.classList.contains('hidden')) applyStickyRows();
+      }
+
       function updateClocksAndSession() {
         const now = new Date();
         const tz = state.settings.timezone || 'Asia/Bangkok';
-        const locale = state.settings.lang === 'en' ? 'en-US' : 'th-TH-u-ca-buddhist';
-        try {
-          const localStr = new Intl.DateTimeFormat(locale, {
-            timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-            month: 'short', day: 'numeric'
-          }).format(now);
-          document.getElementById('clockLocal').textContent = tz.split('/').pop().replace('_', ' ') + ' ' + localStr;
-        } catch (_) {
-          document.getElementById('clockLocal').textContent = now.toTimeString().slice(0, 8);
-        }
-        const utcStr = new Intl.DateTimeFormat('en-GB', {
-          timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-        }).format(now);
-        document.getElementById('clockUtc').textContent = 'UTC+0 ' + utcStr;
+        renderTimezoneClocks(now);
 
         const u = currentUser();
         if (u && session && C.isSessionExpired(session, u, Date.now())) {
@@ -7545,12 +8051,411 @@
         });
       }
 
+      function renderClockStudioHtml(lang) {
+        const isEn = lang === 'en';
+        const cfg = getClockConfig();
+        const slotOptions = [
+          { v: 'topbar', th: 'แถวบนสุด (Topbar)', en: 'Topbar (Row 1)' },
+          { v: 'top', th: 'ด้านบน (เหนือแถบแบรนด์)', en: 'Top edge bar' },
+          { v: 'left', th: 'ด้านซ้ายหน้าจอ', en: 'Left edge' },
+          { v: 'right', th: 'ด้านขวาหน้าจอ', en: 'Right edge' },
+          { v: 'bottom', th: 'ด้านล่างหน้าจอ', en: 'Bottom edge bar' },
+          { v: 'floating', th: 'ป๊อปอัพลอย (ลากย้ายได้)', en: 'Floating popup (draggable)' }
+        ];
+        const regionLabels = {
+          asia: isEn ? 'Asia' : 'เอเชีย',
+          europe: isEn ? 'Europe' : 'ยุโรป',
+          utc: isEn ? 'UTC / Global' : 'เวลาสากลโลก (UTC)',
+          americas: isEn ? 'Americas' : 'อเมริกา',
+          oceania: isEn ? 'Oceania' : 'โอเชียเนีย'
+        };
+        const optGroups = ['asia', 'europe', 'utc', 'americas', 'oceania'].map(function (rg) {
+          const list = WORLD_TIMEZONES.filter(function (z) { return z.region === rg; });
+          return '<optgroup label="' + C.escapeHtml(regionLabels[rg]) + '">' +
+            list.map(function (z) {
+              return '<option value="' + C.escapeHtml(z.tz) + '">' + C.escapeHtml((isEn ? z.labelEn : z.labelTh) + ' · ' + z.tz) + '</option>';
+            }).join('') +
+          '</optgroup>';
+        }).join('');
+
+        const now = new Date();
+        const cards = cfg.items.map(function (it, idx) {
+          const dn = C.getTimezoneDayNight(now, it.tz);
+          const sample = C.formatClockEntry(now, it.tz, lang, cfg.showDate, cfg.showSeconds);
+          return '<div class="tz-item-card" data-tz-row="' + idx + '">' +
+            '<div class="tz-item-top">' +
+              '<label class="row" style="gap:8px;cursor:pointer;font-size:13px;">' +
+                '<input type="checkbox" data-tz-enabled="' + idx + '"' + (it.enabled ? ' checked' : '') + ' />' +
+                '<span class="tz-icon ' + dn.phase + '">' + tzIconSvg(dn.phase) + '</span>' +
+                '<strong>' + C.escapeHtml(it.tz) + '</strong>' +
+                '<span class="meta-line tabular" style="margin:0;">(' + C.escapeHtml(sample + ' · ' + (isEn ? dn.labelEn : dn.labelTh)) + ')</span>' +
+              '</label>' +
+              '<div class="row" style="gap:8px;">' +
+                '<label class="row" style="gap:4px;cursor:pointer;font-size:12px;">' +
+                  '<input type="checkbox" data-tz-icon="' + idx + '"' + (it.showIcon !== false ? ' checked' : '') + ' /> ' +
+                  C.escapeHtml(isEn ? 'Sun/Moon icon' : 'ไอคอนกลางวัน/คืน') +
+                '</label>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-tz-del="' + idx + '">' + C.escapeHtml(isEn ? 'Remove' : 'ลบ') + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="tz-item-controls">' +
+              '<div><label class="label" style="font-size:11.5px;">' + C.escapeHtml(isEn ? 'Display label' : 'ชื่อที่แสดง') + '</label>' +
+                '<input type="text" class="input" data-tz-label="' + idx + '" value="' + C.escapeHtml(it.label) + '" maxlength="32" /></div>' +
+              '<div><label class="label" style="font-size:11.5px;">' + C.escapeHtml(isEn ? 'Position' : 'ตำแหน่งแสดงผล') + '</label>' +
+                '<select class="select" data-tz-slot="' + idx + '">' +
+                  slotOptions.map(function (o) {
+                    return '<option value="' + o.v + '"' + (it.slot === o.v ? ' selected' : '') + '>' + C.escapeHtml(isEn ? o.en : o.th) + '</option>';
+                  }).join('') +
+                '</select></div>' +
+              '<div><label class="label" style="font-size:11.5px;">' + C.escapeHtml(isEn ? 'Text color (Hex/RGB)' : 'สีตัวอักษร (Hex/RGB)') + '</label>' +
+                '<div class="color-input-row">' +
+                  '<input type="color" class="color-swatch-picker" data-tz-color-pick="' + idx + '" value="' + (it.color || '#0F172A') + '" />' +
+                  '<input type="text" class="input color-code-input" data-tz-color="' + idx + '" value="' + C.escapeHtml(it.color || '') + '" placeholder="#0008FF" />' +
+                  '<button type="button" class="btn btn-xs" data-tz-color-clr="' + idx + '" title="' + C.escapeHtml(isEn ? 'Clear' : 'ล้างค่า') + '">×</button>' +
+                '</div></div>' +
+              '<div><label class="label" style="font-size:11.5px;">' + C.escapeHtml(isEn ? 'Background (Hex/RGB)' : 'สีพื้นหลังป้าย (Hex/RGB)') + '</label>' +
+                '<div class="color-input-row">' +
+                  '<input type="color" class="color-swatch-picker" data-tz-bg-pick="' + idx + '" value="' + (it.bg || '#E2E8F0') + '" />' +
+                  '<input type="text" class="input color-code-input" data-tz-bg="' + idx + '" value="' + C.escapeHtml(it.bg || '') + '" placeholder="0, 8, 255" />' +
+                  '<button type="button" class="btn btn-xs" data-tz-bg-clr="' + idx + '" title="' + C.escapeHtml(isEn ? 'Clear' : 'ล้างค่า') + '">×</button>' +
+                '</div></div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        return '<div class="panel" id="tzStudioPanel">' +
+          '<div class="panel-head">' +
+            '<div>' +
+              '<h3 class="panel-title">' + C.escapeHtml(isEn ? 'World Clocks & Timezone Layout' : 'นาฬิกาโลก & การแสดงผล Timezone') + '</h3>' +
+              '<p class="panel-desc">' + C.escapeHtml(isEn
+                ? 'Choose which timezones to show, place each zone anywhere (topbar, edges, or draggable floating popup), show Sun/Moon day-night icons, and customize colors.'
+                : 'เพิ่ม/ลบและเลือก Timezone ที่ต้องการแสดง กำหนดตำแหน่งแยกอิสระ (แถวบนสุด ด้านบน/ซ้าย/ขวา/ล่าง หรือป๊อปอัพลอยที่ลากย้ายได้) พร้อมไอคอนพระอาทิตย์/พระจันทร์และสีที่กำหนดเอง') + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tz-preset-row">' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="asia">' + C.escapeHtml(isEn ? 'Asia only' : 'เอเชียอย่างเดียว') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="asia_utc">' + C.escapeHtml(isEn ? 'Asia + UTC' : 'เอเชีย + เวลาสากลโลก') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="asia_eu">' + C.escapeHtml(isEn ? 'Asia + Europe' : 'เอเชีย + ยุโรป') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="asia_eu_utc">' + C.escapeHtml(isEn ? 'Asia + Europe + UTC' : 'เอเชีย + ยุโรป + UTC') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="all_floating">' + C.escapeHtml(isEn ? 'Move all to floating popup' : 'ย้ายทั้งหมดเป็นป๊อปอัพลอย') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-tz-preset="all_topbar">' + C.escapeHtml(isEn ? 'Move all to topbar' : 'ย้ายทั้งหมดกลับแถวบนสุด') + '</button>' +
+            '<button type="button" class="btn btn-sm" id="btnResetFloatPos">' + C.escapeHtml(isEn ? 'Reset popup position' : 'รีเซ็ตตำแหน่งป๊อปอัพ') + '</button>' +
+          '</div>' +
+          '<div class="row" style="gap:16px;margin-bottom:12px;flex-wrap:wrap;">' +
+            '<label class="row" style="gap:6px;cursor:pointer;font-size:13px;"><input type="checkbox" id="chkClockIcons"' + (cfg.showDayNightIcon ? ' checked' : '') + ' /> ' + C.escapeHtml(isEn ? 'Show Day/Night icons (Sun / Moon)' : 'แสดงไอคอนพระอาทิตย์ (กลางวัน) / พระจันทร์ (กลางคืน)') + '</label>' +
+            '<label class="row" style="gap:6px;cursor:pointer;font-size:13px;"><input type="checkbox" id="chkClockDate"' + (cfg.showDate ? ' checked' : '') + ' /> ' + C.escapeHtml(isEn ? 'Show date' : 'แสดงวันที่') + '</label>' +
+            '<label class="row" style="gap:6px;cursor:pointer;font-size:13px;"><input type="checkbox" id="chkClockSec"' + (cfg.showSeconds ? ' checked' : '') + ' /> ' + C.escapeHtml(isEn ? 'Show seconds' : 'แสดงวินาที') + '</label>' +
+          '</div>' +
+          '<div class="form-grid" style="margin-bottom:12px;">' +
+            '<div class="col-4"><label class="label" style="font-size:12px;">' + C.escapeHtml(isEn ? 'Add timezone from list' : 'เพิ่ม Timezone จากรายการ') + '</label>' +
+              '<select id="selAddTz" class="select">' + optGroups + '</select></div>' +
+            '<div class="col-4"><label class="label" style="font-size:12px;">' + C.escapeHtml(isEn ? 'Or type IANA timezone (optional)' : 'หรือพิมพ์ชื่อ IANA เอง (ถ้าต้องการ)') + '</label>' +
+              '<input id="inpCustomTz" class="input" type="text" placeholder="Asia/Jakarta, Europe/Amsterdam..." /></div>' +
+            '<div class="col-4" style="display:flex;align-items:flex-end;">' +
+              '<button type="button" class="btn btn-primary" id="btnAddTz" style="width:100%;">+ ' + C.escapeHtml(isEn ? 'Add Timezone' : 'เพิ่ม Timezone') + '</button></div>' +
+          '</div>' +
+          '<div class="form-grid" style="margin-bottom:12px;">' +
+            '<div class="col-6"><label class="label" style="font-size:12px;">' + C.escapeHtml(isEn ? 'Floating popup background (Hex/RGB)' : 'สีพื้นหลังป๊อปอัพลอย (Hex/RGB)') + '</label>' +
+              '<div class="color-input-row">' +
+                '<input type="color" class="color-swatch-picker" id="pickFloatBg" value="' + (cfg.floatingBg || '#FFFFFF') + '" />' +
+                '<input type="text" class="input color-code-input" id="inpFloatBg" value="' + C.escapeHtml(cfg.floatingBg || '') + '" placeholder="' + C.escapeHtml(isEn ? 'Blank = theme default' : 'เว้นว่าง = ตามธีม') + '" />' +
+                '<button type="button" class="btn btn-xs" id="btnClrFloatBg">×</button>' +
+              '</div></div>' +
+            '<div class="col-6"><label class="label" style="font-size:12px;">' + C.escapeHtml(isEn ? 'Floating popup header text (Hex/RGB)' : 'สีตัวอักษรหัวป๊อปอัพลอย (Hex/RGB)') + '</label>' +
+              '<div class="color-input-row">' +
+                '<input type="color" class="color-swatch-picker" id="pickFloatColor" value="' + (cfg.floatingColor || '#0F172A') + '" />' +
+                '<input type="text" class="input color-code-input" id="inpFloatColor" value="' + C.escapeHtml(cfg.floatingColor || '') + '" placeholder="' + C.escapeHtml(isEn ? 'Blank = theme default' : 'เว้นว่าง = ตามธีม') + '" />' +
+                '<button type="button" class="btn btn-xs" id="btnClrFloatColor">×</button>' +
+              '</div></div>' +
+          '</div>' +
+          '<div class="tz-list">' + (cards || '<div class="meta-line">' + C.escapeHtml(isEn ? 'No timezones configured. Add one above.' : 'ยังไม่มี Timezone กดเพิ่มด้านบนได้เลย') + '</div>') + '</div>' +
+        '</div>';
+      }
+
+      function renderStickyRowsStudioHtml(lang) {
+        const isEn = lang === 'en';
+        const st = getStickyRows();
+        const opts = [
+          {
+            key: 'topbar',
+            thTitle: 'แถวที่ 1: แถบแบรนด์ & นาฬิกาด้านบน',
+            enTitle: 'Row 1: Brand & Clocks Topbar',
+            thDesc: 'ตรึงโลโก้ ชื่อแอป นาฬิกา ปุ่มย้อนกลับ/ทำซ้ำ ธีม ภาษา และออกจากระบบไว้ด้านบนสุด',
+            enDesc: 'Pins the logo, clocks, undo/redo, theme, language, and logout bar.'
+          },
+          {
+            key: 'sessionBar',
+            thTitle: 'แถวที่ 2: แถบข้อมูลผู้ใช้ & Google Drive',
+            enTitle: 'Row 2: User Info & Drive Status Bar',
+            thDesc: 'ตรึงชื่อผู้ใช้ เวลาใช้งาน เข้าสู่ระบบล่าสุด สถานะ Drive และชุดสีด่วน',
+            enDesc: 'Pins the active user, session timer, Drive status, and quick palette swatches.'
+          },
+          {
+            key: 'tabsBar',
+            thTitle: 'แถวที่ 3: แถบเมนูหัวข้อหลัก (Tabs)',
+            enTitle: 'Row 3: Main Navigation Tabs Bar',
+            thDesc: 'ตรึงเมนู บันทึกและดูรายการ / สรุปยอด / ค้นหา / พิมพ์ / Audit / บัญชี / ธีม / ตั้งค่า',
+            enDesc: 'Pins the navigation tabs bar across all pages.'
+          },
+          {
+            key: 'tableHeader',
+            thTitle: 'หัวตารางข้อมูลทุกหน้า',
+            enTitle: 'Table Column Headers (All Tabs)',
+            thDesc: 'ตรึงหัวคอลัมน์เมื่อเลื่อนดูรายการในตาราง เช่น รายการบัญชี Audit Log และรายชื่อผู้ใช้',
+            enDesc: 'Pins column headers while scrolling inside data tables across tabs.'
+          }
+        ];
+        return '<div class="panel" id="stickyRowsPanel">' +
+          '<div class="panel-head">' +
+            '<div>' +
+              '<h3 class="panel-title">' + C.escapeHtml(isEn ? 'Pinned / Sticky Rows' : 'ตั้งค่าการตรึงแถว (Sticky Rows)') + '</h3>' +
+              '<p class="panel-desc">' + C.escapeHtml(isEn
+                ? 'Choose which rows stay fixed while scrolling, then click Save to apply across all tabs.'
+                : 'เลือกแถวที่ต้องการตรึงให้อยู่กับที่เวลาเลื่อนหน้าจอ แล้วกด "บันทึกการตรึงแถว" เพื่อใช้งานกับทุกหน้าทุกหัวข้อ') + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="sticky-grid">' +
+            opts.map(function (o) {
+              return '<label class="sticky-opt-card">' +
+                '<input type="checkbox" data-sticky-key="' + o.key + '"' + (st[o.key] ? ' checked' : '') + ' />' +
+                '<span><span class="sticky-opt-title">' + C.escapeHtml(isEn ? o.enTitle : o.thTitle) + '</span>' +
+                '<span class="sticky-opt-desc">' + C.escapeHtml(isEn ? o.enDesc : o.thDesc) + '</span></span>' +
+              '</label>';
+            }).join('') +
+          '</div>' +
+          '<div class="row" style="gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-primary" id="btnSaveStickyRows">' + C.escapeHtml(isEn ? 'Save Sticky Settings' : 'บันทึกการตรึงแถว') + '</button>' +
+            '<button type="button" class="btn" id="btnResetStickyRows">' + C.escapeHtml(isEn ? 'Reset to Default' : 'รีเซ็ตเป็นค่ามาตรฐาน') + '</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      function bindClockAndStickyHandlers(sec, lang) {
+        const isEn = lang === 'en';
+        const saveClockCfg = function (cfg, rerender) {
+          state.settings.clockConfig = C.normalizeClockConfig(cfg, state.settings.timezone || 'Asia/Bangkok');
+          persist();
+          renderTimezoneClocks();
+          applyStickyRows();
+          if (rerender) renderAppearanceTab();
+        };
+
+        const makeItem = function (tz, label, region, slot) {
+          return {
+            id: 'tz-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+            tz: tz, label: label, region: region || 'custom',
+            enabled: true, slot: slot || 'topbar', color: '', bg: '', showIcon: true
+          };
+        };
+
+        sec.querySelectorAll('[data-tz-preset]').forEach(function (btn) {
+          btn.onclick = function () {
+            const p = btn.getAttribute('data-tz-preset');
+            const cfg = getClockConfig();
+            if (p === 'asia') {
+              cfg.items = [makeItem('Asia/Bangkok', isEn ? 'Bangkok' : 'กรุงเทพฯ', 'asia', 'topbar')];
+            } else if (p === 'asia_utc') {
+              cfg.items = [
+                makeItem('Asia/Bangkok', isEn ? 'Bangkok' : 'กรุงเทพฯ', 'asia', 'topbar'),
+                makeItem('UTC', 'UTC+0', 'utc', 'topbar')
+              ];
+            } else if (p === 'asia_eu') {
+              cfg.items = [
+                makeItem('Asia/Bangkok', isEn ? 'Bangkok' : 'กรุงเทพฯ', 'asia', 'topbar'),
+                makeItem('Europe/London', isEn ? 'London' : 'ลอนดอน', 'europe', 'topbar'),
+                makeItem('Europe/Paris', isEn ? 'Paris' : 'ปารีส', 'europe', 'topbar')
+              ];
+            } else if (p === 'asia_eu_utc') {
+              cfg.items = [
+                makeItem('Asia/Bangkok', isEn ? 'Bangkok' : 'กรุงเทพฯ', 'asia', 'topbar'),
+                makeItem('Europe/London', isEn ? 'London' : 'ลอนดอน', 'europe', 'topbar'),
+                makeItem('UTC', 'UTC+0', 'utc', 'topbar')
+              ];
+            } else if (p === 'all_floating') {
+              cfg.items.forEach(function (it) { if (it.enabled) it.slot = 'floating'; });
+              cfg.floatingMinimized = false;
+            } else if (p === 'all_topbar') {
+              cfg.items.forEach(function (it) { if (it.enabled) it.slot = 'topbar'; });
+            }
+            saveClockCfg(cfg, true);
+            toast(isEn ? 'Timezone layout updated' : 'อัปเดตชุด Timezone แล้ว', 'success');
+          };
+        });
+
+        const resetFloatBtn = document.getElementById('btnResetFloatPos');
+        if (resetFloatBtn) resetFloatBtn.onclick = function () {
+          const cfg = getClockConfig();
+          cfg.floatingPos = { x: -1, y: 16 };
+          cfg.floatingMinimized = false;
+          lastClockLayoutSig = '';
+          saveClockCfg(cfg, false);
+          toast(isEn ? 'Popup position reset' : 'รีเซ็ตตำแหน่งป๊อปอัพแล้ว', 'success');
+        };
+
+        const chkIcons = document.getElementById('chkClockIcons');
+        if (chkIcons) chkIcons.onchange = function () { const cfg = getClockConfig(); cfg.showDayNightIcon = chkIcons.checked; saveClockCfg(cfg, false); };
+        const chkDate = document.getElementById('chkClockDate');
+        if (chkDate) chkDate.onchange = function () { const cfg = getClockConfig(); cfg.showDate = chkDate.checked; saveClockCfg(cfg, false); };
+        const chkSec = document.getElementById('chkClockSec');
+        if (chkSec) chkSec.onchange = function () { const cfg = getClockConfig(); cfg.showSeconds = chkSec.checked; saveClockCfg(cfg, false); };
+
+        const bindFloatColor = function (pickId, inpId, clrId, field) {
+          const p = document.getElementById(pickId);
+          const inp = document.getElementById(inpId);
+          const clr = document.getElementById(clrId);
+          const commit = function (val) {
+            const parsed = val === '' ? '' : C.parseColorInput(val);
+            if (val !== '' && !parsed) {
+              toast(isEn ? 'Invalid color code' : 'รูปแบบสีไม่ถูกต้อง (ใช้ #0008FF หรือ 0, 8, 255)', 'error');
+              return;
+            }
+            const cfg = getClockConfig();
+            cfg[field] = parsed;
+            if (p && parsed) p.value = parsed;
+            if (inp) inp.value = parsed;
+            saveClockCfg(cfg, false);
+          };
+          if (p) p.onchange = function () { commit(p.value); };
+          if (inp) inp.onchange = function () { commit(inp.value.trim()); };
+          if (clr) clr.onclick = function () { commit(''); };
+        };
+        bindFloatColor('pickFloatBg', 'inpFloatBg', 'btnClrFloatBg', 'floatingBg');
+        bindFloatColor('pickFloatColor', 'inpFloatColor', 'btnClrFloatColor', 'floatingColor');
+
+        const addBtn = document.getElementById('btnAddTz');
+        if (addBtn) addBtn.onclick = function () {
+          const customRaw = (document.getElementById('inpCustomTz').value || '').trim();
+          const tzVal = customRaw || document.getElementById('selAddTz').value;
+          if (!C.isValidTimeZone(tzVal)) {
+            toast(isEn ? 'Invalid IANA timezone (e.g. Asia/Jakarta)' : 'ชื่อ Timezone ไม่ถูกต้อง (ตัวอย่าง Asia/Jakarta หรือ Europe/Paris)', 'error');
+            return;
+          }
+          const found = WORLD_TIMEZONES.find(function (z) { return z.tz === tzVal; });
+          const cfg = getClockConfig();
+          const lbl = found ? (isEn ? found.labelEn : found.labelTh.split(' (')[0]) : tzVal.split('/').pop().replace(/_/g, ' ');
+          cfg.items.push(makeItem(tzVal, lbl, found ? found.region : 'custom', 'topbar'));
+          saveClockCfg(cfg, true);
+          toast((isEn ? 'Added timezone: ' : 'เพิ่ม Timezone แล้ว: ') + lbl, 'success');
+        };
+
+        sec.querySelectorAll('[data-tz-enabled]').forEach(function (chk) {
+          chk.onchange = function () {
+            const idx = Number(chk.getAttribute('data-tz-enabled'));
+            const cfg = getClockConfig();
+            if (cfg.items[idx]) { cfg.items[idx].enabled = chk.checked; saveClockCfg(cfg, false); }
+          };
+        });
+        sec.querySelectorAll('[data-tz-icon]').forEach(function (chk) {
+          chk.onchange = function () {
+            const idx = Number(chk.getAttribute('data-tz-icon'));
+            const cfg = getClockConfig();
+            if (cfg.items[idx]) { cfg.items[idx].showIcon = chk.checked; saveClockCfg(cfg, false); }
+          };
+        });
+        sec.querySelectorAll('[data-tz-label]').forEach(function (inp) {
+          inp.onchange = function () {
+            const idx = Number(inp.getAttribute('data-tz-label'));
+            const cfg = getClockConfig();
+            if (cfg.items[idx]) { cfg.items[idx].label = inp.value.trim().slice(0, 32) || cfg.items[idx].tz; saveClockCfg(cfg, false); }
+          };
+        });
+        sec.querySelectorAll('[data-tz-slot]').forEach(function (sel) {
+          sel.onchange = function () {
+            const idx = Number(sel.getAttribute('data-tz-slot'));
+            const cfg = getClockConfig();
+            if (cfg.items[idx]) {
+              cfg.items[idx].slot = sel.value;
+              lastClockLayoutSig = '';
+              saveClockCfg(cfg, false);
+            }
+          };
+        });
+        sec.querySelectorAll('[data-tz-del]').forEach(function (btn) {
+          btn.onclick = function () {
+            const idx = Number(btn.getAttribute('data-tz-del'));
+            const cfg = getClockConfig();
+            cfg.items.splice(idx, 1);
+            saveClockCfg(cfg, true);
+          };
+        });
+        const bindItemColor = function (idx, field, val, pickEl, txtEl) {
+          const parsed = val === '' ? '' : C.parseColorInput(val);
+          if (val !== '' && !parsed) {
+            toast(isEn ? 'Invalid color code' : 'รูปแบบสีไม่ถูกต้อง (ใช้ #0008FF หรือ 0, 8, 255)', 'error');
+            return;
+          }
+          const cfg = getClockConfig();
+          if (!cfg.items[idx]) return;
+          cfg.items[idx][field] = parsed;
+          if (pickEl && parsed) pickEl.value = parsed;
+          if (txtEl) txtEl.value = parsed;
+          saveClockCfg(cfg, false);
+        };
+        sec.querySelectorAll('[data-tz-color]').forEach(function (inp) {
+          inp.onchange = function () {
+            const idx = Number(inp.getAttribute('data-tz-color'));
+            bindItemColor(idx, 'color', inp.value.trim(), sec.querySelector('[data-tz-color-pick="' + idx + '"]'), inp);
+          };
+        });
+        sec.querySelectorAll('[data-tz-color-pick]').forEach(function (p) {
+          p.onchange = function () {
+            const idx = Number(p.getAttribute('data-tz-color-pick'));
+            bindItemColor(idx, 'color', p.value, p, sec.querySelector('[data-tz-color="' + idx + '"]'));
+          };
+        });
+        sec.querySelectorAll('[data-tz-color-clr]').forEach(function (b) {
+          b.onclick = function () {
+            const idx = Number(b.getAttribute('data-tz-color-clr'));
+            bindItemColor(idx, 'color', '', sec.querySelector('[data-tz-color-pick="' + idx + '"]'), sec.querySelector('[data-tz-color="' + idx + '"]'));
+          };
+        });
+        sec.querySelectorAll('[data-tz-bg]').forEach(function (inp) {
+          inp.onchange = function () {
+            const idx = Number(inp.getAttribute('data-tz-bg'));
+            bindItemColor(idx, 'bg', inp.value.trim(), sec.querySelector('[data-tz-bg-pick="' + idx + '"]'), inp);
+          };
+        });
+        sec.querySelectorAll('[data-tz-bg-pick]').forEach(function (p) {
+          p.onchange = function () {
+            const idx = Number(p.getAttribute('data-tz-bg-pick'));
+            bindItemColor(idx, 'bg', p.value, p, sec.querySelector('[data-tz-bg="' + idx + '"]'));
+          };
+        });
+        sec.querySelectorAll('[data-tz-bg-clr]').forEach(function (b) {
+          b.onclick = function () {
+            const idx = Number(b.getAttribute('data-tz-bg-clr'));
+            bindItemColor(idx, 'bg', '', sec.querySelector('[data-tz-bg-pick="' + idx + '"]'), sec.querySelector('[data-tz-bg="' + idx + '"]'));
+          };
+        });
+
+        const btnSaveSticky = document.getElementById('btnSaveStickyRows');
+        if (btnSaveSticky) btnSaveSticky.onclick = function () {
+          const next = {};
+          sec.querySelectorAll('[data-sticky-key]').forEach(function (chk) {
+            next[chk.getAttribute('data-sticky-key')] = chk.checked;
+          });
+          state.settings.stickyRows = C.normalizeStickyRows(next);
+          persist();
+          applyStickyRows();
+          toast(isEn ? 'Sticky row settings saved for all tabs' : 'บันทึกการตรึงแถวแล้ว มีผลกับทุกหน้าทุกหัวข้อ', 'success');
+        };
+        const btnResetSticky = document.getElementById('btnResetStickyRows');
+        if (btnResetSticky) btnResetSticky.onclick = function () {
+          state.settings.stickyRows = Object.assign({}, DEFAULT_STICKY_ROWS);
+          persist();
+          applyStickyRows();
+          renderAppearanceTab();
+          toast(isEn ? 'Reset sticky rows to default' : 'รีเซ็ตการตรึงแถวเป็นค่ามาตรฐานแล้ว', 'success');
+        };
+      }
+
       function renderAppearanceTab() {
         const sec = document.getElementById('tab-appearance');
         if (!sec) return;
         const s = state.settings;
         const lang = s.lang || 'th';
-        sec.innerHTML = renderColorAndDateStudioHtml(s, lang);
+        sec.innerHTML = renderStickyRowsStudioHtml(lang) + renderClockStudioHtml(lang) + renderColorAndDateStudioHtml(s, lang);
+        bindClockAndStickyHandlers(sec, lang);
         bindColorAndDateStudioHandlers(sec, lang);
         applyTheme();
       }
@@ -8252,6 +9157,12 @@
             if (state.settings.theme === 'system') applyTheme();
           });
         }
+
+        window.addEventListener('resize', function () {
+          if (typeof applyStickyRows === 'function') applyStickyRows();
+          const fe = document.getElementById('tzFloatingWidget');
+          if (fe && !fe.classList.contains('hidden')) clampFloatingPosition(fe);
+        });
 
         if (clockTimer) clearInterval(clockTimer);
         clockTimer = setInterval(updateClocksAndSession, 1000);
