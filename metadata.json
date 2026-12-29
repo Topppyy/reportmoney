@@ -1,6 +1,0 @@
-{
-  "name": "FinTrack Cloud",
-  "description": "Single-file browser-based income and expense tracker with bilingual TH/EN support, themes, RBAC, analytics charts, OCR receipt search, audit logs, and encrypted Web Crypto backups.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
