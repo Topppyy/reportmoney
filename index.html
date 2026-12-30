@@ -1193,6 +1193,56 @@
       background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
     }
     .tx-suggest-chip.exact { border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+    /* Favorites & Trash Modal */
+    .fav-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .fav-card {
+      border: 1px solid var(--border); border-radius: var(--radius-md);
+      background: var(--surface-2); padding: 11px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .fav-card:hover { border-color: var(--border-strong); }
+    .fav-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .fav-card-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .fav-card-amt { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .fav-card-amt.income { color: var(--income); }
+    .fav-card-amt.expense { color: var(--expense); }
+    .fav-card-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+    .fav-card-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: var(--text-subtle); }
+    .fav-ts-row {
+      display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px;
+      color: var(--text-subtle); padding-top: 5px; border-top: 1px dashed var(--border);
+    }
+    .fav-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .fav-form-box {
+      border: 1px solid var(--accent); border-radius: var(--radius-md);
+      background: var(--surface); padding: 12px; margin-top: 10px;
+    }
+    .fav-conflict-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .fav-conflict-card {
+      border: 1px solid var(--border); border-radius: var(--radius-md);
+      background: var(--surface-2); padding: 10px 12px; font-size: 12.5px; line-height: 1.5;
+    }
+
+    /* Export Password & History */
+    .exp-lock-box {
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .exp-hist-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; white-space: nowrap;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted);
+    }
+    .exp-hist-badge.locked { border-color: var(--warn); color: var(--warn); background: var(--warn-bg, rgba(180, 83, 9, 0.08)); }
+    .exp-hist-badge.fmt { border-color: var(--accent); color: var(--accent-text); }
+    .exp-hist-meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px;
+      margin-bottom: 12px; font-size: 12.5px;
+    }
+    .exp-hist-meta-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-2); padding: 8px 10px;
+    }
   </style>
 </head>
 <body>
@@ -2358,6 +2408,12 @@
             after: sanitizeForAudit(log.after)
           };
         });
+        const safeFavs = (Array.isArray(src.favorites) ? src.favorites : []).map(function (f) {
+          return Object.assign({}, f);
+        });
+        const safeExpHist = (Array.isArray(src.exportHistory) ? src.exportHistory : []).slice(0, 200).map(function (h) {
+          return Object.assign({}, h, { items: Array.isArray(h.items) ? h.items.slice(0, 500) : [] });
+        });
         return {
           format: 'fintrack-drive-db-v1',
           schemaVersion: 1,
@@ -2365,7 +2421,9 @@
           settings: safeSettings,
           users: (Array.isArray(src.users) ? src.users : []).map(function (u) { return Object.assign({}, u); }),
           transactions: safeTxs,
-          auditLogs: safeLogs
+          auditLogs: safeLogs,
+          favorites: safeFavs,
+          exportHistory: safeExpHist
         };
       }
 
@@ -3089,6 +3147,471 @@
         };
       }
 
+      // --- Favorites & Deleted Favorites helpers ---
+      function normalizeFavKey(s) {
+        return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      }
+      function normalizeFavoriteItem(raw, nowIso) {
+        const src = (raw && typeof raw === 'object') ? raw : {};
+        const now = nowIso || new Date().toISOString();
+        const latVal = src.lat !== null && src.lat !== undefined && src.lat !== '' && isFinite(Number(src.lat)) ? Number(Number(src.lat).toFixed(6)) : null;
+        const lngVal = src.lng !== null && src.lng !== undefined && src.lng !== '' && isFinite(Number(src.lng)) ? Number(Number(src.lng).toFixed(6)) : null;
+        const amtNum = src.amount !== null && src.amount !== undefined && src.amount !== '' && isFinite(Number(src.amount)) && Number(src.amount) > 0 ? Number(src.amount) : null;
+        const mapsUrl = String(src.mapsUrl || (latVal !== null && lngVal !== null ? ('https://www.google.com/maps?q=' + latVal + ',' + lngVal) : '')).trim();
+        return {
+          id: String(src.id || ('fav-' + Math.random().toString(36).slice(2, 9) + '-' + Date.now().toString(36))),
+          title: String(src.title || '').trim(),
+          details: String(src.details || '').trim(),
+          category: String(src.category || '').trim(),
+          type: src.type === 'income' ? 'income' : 'expense',
+          amount: amtNum,
+          locationName: String(src.locationName || '').trim(),
+          lat: latVal,
+          lng: lngVal,
+          mapsUrl: mapsUrl,
+          createdAt: String(src.createdAt || now),
+          updatedAt: String(src.updatedAt || src.createdAt || now),
+          restoredAt: src.restoredAt ? String(src.restoredAt) : null,
+          deleted: Boolean(src.deleted),
+          deletedAt: src.deletedAt ? String(src.deletedAt) : null
+        };
+      }
+      function findFavoriteConflict(list, candidate) {
+        if (!candidate || !Array.isArray(list)) return null;
+        const candTitle = normalizeFavKey(candidate.title);
+        if (!candTitle) return null;
+        const candDetails = normalizeFavKey(candidate.details);
+        const candLoc = normalizeFavKey(candidate.locationName);
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
+          if (!item || item.deleted || item.id === candidate.id) continue;
+          if (normalizeFavKey(item.title) === candTitle) {
+            const exact =
+              normalizeFavKey(item.details) === candDetails &&
+              normalizeFavKey(item.locationName) === candLoc &&
+              item.type === candidate.type &&
+              item.category === candidate.category &&
+              ((item.lat == null && candidate.lat == null) || item.lat === candidate.lat) &&
+              ((item.lng == null && candidate.lng == null) || item.lng === candidate.lng);
+            return { match: item, exactMatch: exact };
+          }
+        }
+        return null;
+      }
+      function restoreFavoriteItem(list, deletedId, mode, conflictId, nowIso) {
+        const now = nowIso || new Date().toISOString();
+        const items = Array.isArray(list) ? list.map(function (x) { return Object.assign({}, x); }) : [];
+        const delIdx = items.findIndex(function (x) { return x && x.id === deletedId; });
+        if (delIdx === -1) return { favorites: items, restoredItem: null, overwritten: false };
+        const delItem = items[delIdx];
+        if (mode === 'overwrite' && conflictId) {
+          const targetIdx = items.findIndex(function (x) { return x && x.id === conflictId && !x.deleted; });
+          if (targetIdx !== -1) {
+            const existing = items[targetIdx];
+            const updated = Object.assign({}, existing, {
+              title: delItem.title,
+              details: delItem.details,
+              category: delItem.category,
+              type: delItem.type,
+              amount: delItem.amount,
+              locationName: delItem.locationName,
+              lat: delItem.lat,
+              lng: delItem.lng,
+              mapsUrl: delItem.mapsUrl,
+              updatedAt: now,
+              restoredAt: now,
+              deleted: false,
+              deletedAt: null
+            });
+            items[targetIdx] = updated;
+            items.splice(delIdx, 1);
+            return { favorites: items, restoredItem: updated, overwritten: true };
+          }
+        }
+        const restored = Object.assign({}, delItem, {
+          deleted: false,
+          deletedAt: null,
+          restoredAt: now,
+          updatedAt: now
+        });
+        items[delIdx] = restored;
+        return { favorites: items, restoredItem: restored, overwritten: false };
+      }
+
+      // --- Export History Snapshot helper ---
+      function buildExportHistoryRecord(opts) {
+        const o = opts || {};
+        const srcItems = Array.isArray(o.items) ? o.items : [];
+        const maxItems = 500;
+        let totalIncome = 0;
+        let totalExpense = 0;
+        let dateMin = '';
+        let dateMax = '';
+        srcItems.forEach(function (tx) {
+          if (!tx) return;
+          const amt = Number(tx.amount) || 0;
+          if (tx.type === 'income') totalIncome += amt;
+          else totalExpense += amt;
+          const d = String(tx.date || '');
+          if (d) {
+            if (!dateMin || d < dateMin) dateMin = d;
+            if (!dateMax || d > dateMax) dateMax = d;
+          }
+        });
+        const snapItems = srcItems.slice(0, maxItems).map(function (tx) {
+          const loc = tx.location || {};
+          return {
+            id: String(tx.id || ''),
+            date: String(tx.date || ''),
+            time: String(tx.time || ''),
+            title: String(tx.title || ''),
+            details: String(tx.details || ''),
+            category: String(tx.category || ''),
+            type: tx.type === 'income' ? 'income' : 'expense',
+            amount: Number(tx.amount) || 0,
+            locationName: String(loc.place || tx.locationName || ''),
+            lat: loc.lat != null ? loc.lat : null,
+            lng: loc.lng != null ? loc.lng : null,
+            attachments: (Array.isArray(tx.attachments) ? tx.attachments : []).map(function (a) { return String(a.name || a || ''); }).filter(Boolean)
+          };
+        });
+        return {
+          id: String(o.id || ('exp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7))),
+          exportedAt: String(o.exportedAt || new Date().toISOString()),
+          format: String(o.format || 'PDF'),
+          fileName: String(o.fileName || ''),
+          source: o.source === 'all' ? 'all' : 'filtered',
+          protected: Boolean(o.protected),
+          filterSummary: String(o.filterSummary || ''),
+          columns: Array.isArray(o.columns) ? o.columns.slice() : [],
+          exportOptions: o.exportOptions ? Object.assign({}, o.exportOptions) : null,
+          itemCount: srcItems.length,
+          totalIncome: Number(totalIncome.toFixed(2)),
+          totalExpense: Number(totalExpense.toFixed(2)),
+          net: Number((totalIncome - totalExpense).toFixed(2)),
+          dateMin: dateMin,
+          dateMax: dateMax,
+          exportedBy: String(o.exportedBy || ''),
+          byteSize: Number(o.byteSize) || 0,
+          truncated: srcItems.length > maxItems,
+          items: snapItems
+        };
+      }
+
+      // --- Pure-JS MD5 + RC4 + Spec-Compliant PDF 1.4 Standard Security Handler (V=2, R=3, 128-bit) ---
+      const PDF_PADDING = new Uint8Array([
+        0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41,
+        0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+        0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80,
+        0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A
+      ]);
+
+      function md5Bytes(inputBytes) {
+        const msg = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes);
+        const origLen = msg.length;
+        const paddedLen = (((origLen + 8) >> 6) + 1) << 6;
+        const buf = new Uint8Array(paddedLen);
+        buf.set(msg, 0);
+        buf[origLen] = 0x80;
+        const bitLen = origLen * 8;
+        const dv = new DataView(buf.buffer);
+        dv.setUint32(paddedLen - 8, bitLen >>> 0, true);
+        dv.setUint32(paddedLen - 4, Math.floor(bitLen / 4294967296) >>> 0, true);
+
+        const s = [
+          7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+          5,  9, 14, 20, 5,  9, 14, 20, 5,  9, 14, 20, 5,  9, 14, 20,
+          4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+          6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+        ];
+        const k = new Uint32Array(64);
+        for (let i = 0; i < 64; i++) {
+          k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+        }
+        let a0 = 0x67452301;
+        let b0 = 0xefcdab89;
+        let c0 = 0x98badcfe;
+        let d0 = 0x10325476;
+        const m = new Uint32Array(16);
+        for (let off = 0; off < paddedLen; off += 64) {
+          for (let j = 0; j < 16; j++) m[j] = dv.getUint32(off + j * 4, true);
+          let A = a0, B = b0, C = c0, D = d0;
+          for (let i = 0; i < 64; i++) {
+            let F, g;
+            if (i < 16) { F = (B & C) | ((~B) & D); g = i; }
+            else if (i < 32) { F = (D & B) | ((~D) & C); g = (5 * i + 1) & 15; }
+            else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+            else { F = C ^ (B | (~D)); g = (7 * i) & 15; }
+            F = (F + A + k[i] + m[g]) >>> 0;
+            A = D; D = C; C = B;
+            const r = s[i];
+            B = (B + (((F << r) | (F >>> (32 - r))) >>> 0)) >>> 0;
+          }
+          a0 = (a0 + A) >>> 0;
+          b0 = (b0 + B) >>> 0;
+          c0 = (c0 + C) >>> 0;
+          d0 = (d0 + D) >>> 0;
+        }
+        const out = new Uint8Array(16);
+        const odv = new DataView(out.buffer);
+        odv.setUint32(0, a0, true);
+        odv.setUint32(4, b0, true);
+        odv.setUint32(8, c0, true);
+        odv.setUint32(12, d0, true);
+        return out;
+      }
+
+      function rc4Bytes(keyBytes, dataBytes) {
+        const s = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) s[i] = i;
+        let j = 0;
+        for (let i = 0; i < 256; i++) {
+          j = (j + s[i] + keyBytes[i % keyBytes.length]) & 255;
+          const tmp = s[i]; s[i] = s[j]; s[j] = tmp;
+        }
+        const out = new Uint8Array(dataBytes.length);
+        let i = 0; j = 0;
+        for (let n = 0; n < dataBytes.length; n++) {
+          i = (i + 1) & 255;
+          j = (j + s[i]) & 255;
+          const tmp = s[i]; s[i] = s[j]; s[j] = tmp;
+          out[n] = dataBytes[n] ^ s[(s[i] + s[j]) & 255];
+        }
+        return out;
+      }
+
+      function bytesToHexUpper(bytes) {
+        let s = '';
+        for (let i = 0; i < bytes.length; i++) {
+          s += bytes[i].toString(16).padStart(2, '0').toUpperCase();
+        }
+        return s;
+      }
+
+      function concatBytes(arr) {
+        let total = 0;
+        for (let i = 0; i < arr.length; i++) total += arr[i].length;
+        const out = new Uint8Array(total);
+        let pos = 0;
+        for (let i = 0; i < arr.length; i++) { out.set(arr[i], pos); pos += arr[i].length; }
+        return out;
+      }
+
+      function pdfPadPassword(pwStr) {
+        const enc = new Uint8Array(32);
+        const s = String(pwStr || '');
+        const raw = [];
+        for (let i = 0; i < s.length && raw.length < 32; i++) {
+          const code = s.charCodeAt(i);
+          if (code <= 0xFF) raw.push(code);
+          else {
+            // UTF-8 fallback bytes so non-ASCII passwords stay deterministic
+            const u8 = new TextEncoder().encode(s[i]);
+            for (let b = 0; b < u8.length && raw.length < 32; b++) raw.push(u8[b]);
+          }
+        }
+        const copyLen = Math.min(32, raw.length);
+        for (let i = 0; i < copyLen; i++) enc[i] = raw[i];
+        enc.set(PDF_PADDING.subarray(0, 32 - copyLen), copyLen);
+        return enc;
+      }
+
+      function computePdfEncryptionParams(userPassword, ownerPassword, fileIdBytes, permissions) {
+        const uPad = pdfPadPassword(userPassword);
+        const oPad = pdfPadPassword(ownerPassword || (userPassword + '_owner'));
+        const P = permissions !== undefined ? (permissions | 0) : -4; // allow printing/copying once unlocked
+
+        // Algorithm 3: Compute /O (32 bytes, R=3)
+        let oHash = md5Bytes(oPad);
+        for (let i = 0; i < 50; i++) oHash = md5Bytes(oHash);
+        const oKey = oHash.subarray(0, 16);
+        let O = rc4Bytes(oKey, uPad);
+        for (let i = 1; i <= 19; i++) {
+          const ki = new Uint8Array(16);
+          for (let j = 0; j < 16; j++) ki[j] = oKey[j] ^ i;
+          O = rc4Bytes(ki, O);
+        }
+
+        // Algorithm 2: Compute encryption key (16 bytes, R=3)
+        const pBytes = new Uint8Array(4);
+        new DataView(pBytes.buffer).setInt32(0, P, true);
+        let fHash = md5Bytes(concatBytes([uPad, O, pBytes, fileIdBytes]));
+        for (let i = 0; i < 50; i++) fHash = md5Bytes(fHash.subarray(0, 16));
+        const encKey = fHash.subarray(0, 16);
+
+        // Algorithm 5: Compute /U (32 bytes, R=3)
+        let uHash = md5Bytes(concatBytes([PDF_PADDING, fileIdBytes]));
+        let uEnc = rc4Bytes(encKey, uHash);
+        for (let i = 1; i <= 19; i++) {
+          const ki = new Uint8Array(16);
+          for (let j = 0; j < 16; j++) ki[j] = encKey[j] ^ i;
+          uEnc = rc4Bytes(ki, uEnc);
+        }
+        const U = new Uint8Array(32);
+        U.set(uEnc, 0);
+        // Deterministic tail padding
+        U.set(fileIdBytes.subarray(0, 16), 16);
+
+        return { O: O, U: U, P: P, encKey: encKey, fileId: fileIdBytes };
+      }
+
+      function encryptPdfObjectBytes(rawBytes, objNum, genNum, encKey) {
+        const keyIn = new Uint8Array(encKey.length + 5);
+        keyIn.set(encKey, 0);
+        keyIn[encKey.length] = objNum & 0xFF;
+        keyIn[encKey.length + 1] = (objNum >> 8) & 0xFF;
+        keyIn[encKey.length + 2] = (objNum >> 16) & 0xFF;
+        keyIn[encKey.length + 3] = genNum & 0xFF;
+        keyIn[encKey.length + 4] = (genNum >> 8) & 0xFF;
+        const objKey = md5Bytes(keyIn).subarray(0, Math.min(encKey.length + 5, 16));
+        return rc4Bytes(objKey, rawBytes);
+      }
+
+      function buildPdfFromJpegPages(pages, userPassword, optFileId) {
+        // pages: Array<{ jpegBytes: Uint8Array, widthPx: number, heightPx: number }>
+        const pageList = Array.isArray(pages) ? pages : [];
+        const enc = new TextEncoder();
+        const ascii = function (str) { return enc.encode(str); };
+        const hasPw = Boolean(userPassword && String(userPassword).length > 0);
+        let fileId = optFileId instanceof Uint8Array && optFileId.length === 16 ? optFileId : null;
+        if (!fileId) {
+          fileId = new Uint8Array(16);
+          if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(fileId);
+          else {
+            const seed = md5Bytes(ascii('fintrack-pdf-' + Date.now() + '-' + Math.random()));
+            fileId.set(seed, 0);
+          }
+        }
+        const sec = hasPw ? computePdfEncryptionParams(String(userPassword), String(userPassword) + '#ftowner', fileId, -4) : null;
+
+        // Object layout:
+        // 1: Catalog
+        // 2: Pages
+        // For each page i (0..n-1):
+        //   pageObjNum = 3 + i*3
+        //   imgObjNum  = 4 + i*3
+        //   cntObjNum  = 5 + i*3
+        // If encrypted:
+        //   encObjNum  = 3 + n*3
+        const n = pageList.length;
+        const pageObjNums = [];
+        for (let i = 0; i < n; i++) pageObjNums.push(3 + i * 3);
+        const encObjNum = hasPw ? (3 + n * 3) : null;
+
+        const chunks = [];
+        let cursor = 0;
+        const offsets = {};
+        const pushBytes = function (b) { chunks.push(b); cursor += b.length; };
+        const pushStr = function (s) { pushBytes(ascii(s)); };
+
+        // PDF header with binary comment bytes
+        pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+        offsets[1] = cursor;
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        offsets[2] = cursor;
+        pushStr('2 0 obj\n<< /Type /Pages /Kids [' + pageObjNums.map(function (num) { return num + ' 0 R'; }).join(' ') + '] /Count ' + n + ' >>\nendobj\n');
+
+        // A4 points: 595.28 x 841.89
+        const pageW = 595.28;
+        const pageH = 841.89;
+        for (let i = 0; i < n; i++) {
+          const pg = pageList[i];
+          const pNum = 3 + i * 3;
+          const imgNum = 4 + i * 3;
+          const cntNum = 5 + i * 3;
+
+          offsets[pNum] = cursor;
+          pushStr(
+            pNum + ' 0 obj\n' +
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageW.toFixed(2) + ' ' + pageH.toFixed(2) + '] ' +
+            '/Resources << /XObject << /Im0 ' + imgNum + ' 0 R >> >> ' +
+            '/Contents ' + cntNum + ' 0 R >>\nendobj\n'
+          );
+
+          const rawImg = pg.jpegBytes instanceof Uint8Array ? pg.jpegBytes : new Uint8Array(pg.jpegBytes);
+          const finalImg = sec ? encryptPdfObjectBytes(rawImg, imgNum, 0, sec.encKey) : rawImg;
+          offsets[imgNum] = cursor;
+          pushStr(
+            imgNum + ' 0 obj\n' +
+            '<< /Type /XObject /Subtype /Image /Width ' + Math.round(pg.widthPx) + ' /Height ' + Math.round(pg.heightPx) + ' ' +
+            '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + finalImg.length + ' >>\nstream\n'
+          );
+          pushBytes(finalImg);
+          pushStr('\nendstream\nendobj\n');
+
+          const rawCnt = ascii('q ' + pageW.toFixed(2) + ' 0 0 ' + pageH.toFixed(2) + ' 0 0 cm /Im0 Do Q');
+          const finalCnt = sec ? encryptPdfObjectBytes(rawCnt, cntNum, 0, sec.encKey) : rawCnt;
+          offsets[cntNum] = cursor;
+          pushStr(cntNum + ' 0 obj\n<< /Length ' + finalCnt.length + ' >>\nstream\n');
+          pushBytes(finalCnt);
+          pushStr('\nendstream\nendobj\n');
+        }
+
+        if (sec && encObjNum) {
+          offsets[encObjNum] = cursor;
+          pushStr(
+            encObjNum + ' 0 obj\n' +
+            '<< /Filter /Standard /V 2 /R 3 /Length 128 /P ' + sec.P + ' ' +
+            '/O <' + bytesToHexUpper(sec.O) + '> ' +
+            '/U <' + bytesToHexUpper(sec.U) + '> >>\nendobj\n'
+          );
+        }
+
+        const totalObjs = (sec && encObjNum) ? (encObjNum + 1) : (3 + n * 3);
+        const xrefOffset = cursor;
+        pushStr('xref\n0 ' + totalObjs + '\n');
+        pushStr('0000000000 65535 f \n');
+        for (let objId = 1; objId < totalObjs; objId++) {
+          const offStr = String(offsets[objId] || 0).padStart(10, '0');
+          pushStr(offStr + ' 00000 n \n');
+        }
+        const idHex = bytesToHexUpper(fileId);
+        pushStr(
+          'trailer\n<< /Size ' + totalObjs + ' /Root 1 0 R ' +
+          (sec && encObjNum ? ('/Encrypt ' + encObjNum + ' 0 R ') : '') +
+          '/ID [<' + idHex + '> <' + idHex + '>] >>\n' +
+          'startxref\n' + xrefOffset + '\n%%EOF\n'
+        );
+        return concatBytes(chunks);
+      }
+
+      function buildEncryptedHtmlVault(envelopeObj, originalFileName, originalMime, titleText, lang) {
+        const isEn = lang === 'en';
+        const safeTitle = escapeHtml(titleText || (isEn ? 'Protected Export File' : 'ไฟล์ส่งออกที่มีรหัสผ่าน'));
+        const safeName = escapeHtml(originalFileName || 'export.dat');
+        const safeMime = escapeHtml(originalMime || 'application/octet-stream');
+        const payloadJson = JSON.stringify(envelopeObj).replace(/</g, '\\u003c');
+        return '<!doctype html><html lang="' + (isEn ? 'en' : 'th') + '"><head><meta charset="utf-8" />' +
+          '<meta name="viewport" content="width=device-width,initial-scale=1" />' +
+          '<title>' + safeTitle + '</title>' +
+          '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f172a;color:#f1f5f9;padding:16px;}' +
+          '.card{width:100%;max-width:440px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.45);}' +
+          'h1{font-size:18px;margin:0 0 6px;}p{font-size:13px;color:#cbd5e1;margin:0 0 14px;line-height:1.5;}' +
+          'input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:14px;margin-bottom:10px;}' +
+          'button{width:100%;padding:10px 14px;border-radius:8px;border:0;background:#0d9488;color:#fff;font-size:14px;font-weight:600;cursor:pointer;}' +
+          'button:hover{background:#0f766e;}.err{color:#fda4af;font-size:13px;margin-top:10px;min-height:18px;}' +
+          '.ok{margin-top:14px;padding:12px;border-radius:8px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);font-size:13px;display:none;}' +
+          '.meta{font-size:12px;color:#94a3b8;margin-bottom:12px;word-break:break-all;}</style></head><body>' +
+          '<div class="card"><h1>🔒 ' + safeTitle + '</h1>' +
+          '<p>' + (isEn ? 'Enter the password to decrypt and download this file locally on your device.' : 'กรอกรหัสผ่านเพื่อถอดรหัสและดาวน์โหลดไฟล์นี้บนอุปกรณ์ของคุณ (ทำงานในเบราว์เซอร์ ปลอดภัยไม่ส่งออกนอกเครื่อง)') + '</p>' +
+          '<div class="meta">' + (isEn ? 'File: ' : 'ชื่อไฟล์: ') + '<strong>' + safeName + '</strong> · AES-256-GCM</div>' +
+          '<form id="f"><input id="pw" type="password" placeholder="' + (isEn ? 'Enter password' : 'กรอกรหัสผ่าน') + '" required autofocus />' +
+          '<button type="submit">' + (isEn ? 'Unlock & Download' : 'ปลดล็อกและดาวน์โหลด') + '</button></form>' +
+          '<div id="err" class="err"></div><div id="ok" class="ok"></div></div>' +
+          '<script>const ENV=' + payloadJson + ';const FNAME=' + JSON.stringify(String(originalFileName || 'export.dat')).replace(/</g, '\\u003c') + ';const MIME=' + JSON.stringify(String(originalMime || 'application/octet-stream')).replace(/</g, '\\u003c') + ';' +
+          'function b64(s){const b=atob(s);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}' +
+          'document.getElementById("f").onsubmit=async function(e){e.preventDefault();const err=document.getElementById("err");const ok=document.getElementById("ok");err.textContent="";ok.style.display="none";' +
+          'try{const pw=document.getElementById("pw").value;const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);' +
+          'const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(ENV.salt),iterations:ENV.iterations,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);' +
+          'const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(ENV.iv)},key,b64(ENV.ciphertext));' +
+          'const data=JSON.parse(new TextDecoder().decode(pt));const content=data.content||"";const blob=new Blob([content],{type:MIME});' +
+          'const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=FNAME;document.body.appendChild(a);a.click();a.remove();' +
+          'setTimeout(()=>URL.revokeObjectURL(u),1500);ok.style.display="block";ok.textContent=' + JSON.stringify(isEn ? 'Unlocked! File download started.' : 'ปลดล็อกสำเร็จ! กำลังดาวน์โหลดไฟล์ให้แล้ว') + ';}' +
+          'catch(x){err.textContent=' + JSON.stringify(isEn ? 'Incorrect password. Please try again.' : 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง') + ';}};<\/script></body></html>';
+      }
+
       root.FinTrackCore = {
         escapeHtml: escapeHtml,
         safeUrl: safeUrl,
@@ -3164,6 +3687,16 @@
         normalizeClockConfig: normalizeClockConfig,
         normalizeStickyRows: normalizeStickyRows,
         computeStickyOffsets: computeStickyOffsets,
+        normalizeFavoriteItem: normalizeFavoriteItem,
+        findFavoriteConflict: findFavoriteConflict,
+        restoreFavoriteItem: restoreFavoriteItem,
+        buildExportHistoryRecord: buildExportHistoryRecord,
+        md5Bytes: md5Bytes,
+        rc4Bytes: rc4Bytes,
+        computePdfEncryptionParams: computePdfEncryptionParams,
+        encryptPdfObjectBytes: encryptPdfObjectBytes,
+        buildPdfFromJpegPages: buildPdfFromJpegPages,
+        buildEncryptedHtmlVault: buildEncryptedHtmlVault,
         formatByteSize: function formatByteSize(bytes) {
           const n = Number(bytes);
           if (!isFinite(n) || n <= 0) return '0 B';
@@ -3450,6 +3983,71 @@
           timeFormatLabel: 'รูปแบบเวลา',
           colorizeWeekdaysLabel: 'แสดงสีข้อความวันที่ตามสีประจำวัน (อา. แดง / จ. เหลือง / อ. ชมพู / พ. เขียว / พฤ. ส้ม / ศ. ฟ้า / ส. ม่วง)',
           exportOptionsTitle: 'รายละเอียดเพิ่มเติมสำหรับการส่งออก / พิมพ์',
+          favBtn: 'รายการโปรด',
+          favModalTitle: 'จัดการรายการโปรด & ประวัติที่ลบ',
+          favTabActive: 'รายการโปรด',
+          favTabDeleted: 'รายการที่ลบ',
+          favAddBtn: '+ เพิ่มรายการโปรด',
+          favAddFromFormBtn: '+ บันทึกจากฟอร์มปัจจุบัน',
+          favEditHeading: 'แก้ไขรายการโปรด',
+          favNewHeading: 'เพิ่มรายการโปรดใหม่',
+          favSaveBtn: 'บันทึกรายการโปรด',
+          favUseBtn: 'เลือกใช้งาน',
+          favDeleteBtn: 'ลบ',
+          favRestoreBtn: 'กู้คืนข้อมูล',
+          favPurgeBtn: 'ลบถาวร',
+          favSearchPlaceholder: 'ค้นหาชื่อรายการ, รายละเอียด, สถานที่, พิกัด...',
+          favEmpty: 'ยังไม่มีรายการโปรดที่บันทึกไว้ กดปุ่มเพิ่มเพื่อเก็บรายการที่ใช้บ่อยได้เลย',
+          favDeletedEmpty: 'ไม่มีรายการโปรดที่ถูกลบ',
+          favCreatedAt: 'เพิ่มเมื่อ',
+          favUpdatedAt: 'ปรับปรุงล่าสุด',
+          favRestoredAt: 'กู้คืนเมื่อ',
+          favDeletedAt: 'ลบเมื่อ',
+          favConflictTitle: 'พบข้อมูลรายการโปรดซ้ำกับที่มีอยู่ปัจจุบัน',
+          favConflictDesc: 'รายการที่กำลังกู้คืนมีชื่อหรือรายละเอียดซ้ำกับรายการที่ใช้งานอยู่ กรุณาเลือกว่าต้องการจัดการอย่างไร',
+          favExistingLabel: 'ข้อมูลที่มีอยู่ปัจจุบัน',
+          favRestoringLabel: 'ข้อมูลที่กำลังกู้คืน',
+          favOverwriteBtn: 'เขียนทับข้อมูลเดิม',
+          favKeepBothBtn: 'แสดงทั้งข้อมูลเก่าและใหม่พร้อมกัน',
+          favSavedToast: 'บันทึกรายการโปรดเรียบร้อยแล้ว',
+          favDeletedToast: 'ย้ายไปยังแท็บ "รายการที่ลบ" แล้ว',
+          favRestoredToast: 'กู้คืนรายการโปรดกลับมาใช้งานแล้ว',
+          favOverwrittenToast: 'เขียนทับข้อมูลเดิมด้วยรายการที่กู้คืนแล้ว',
+          favPurgedToast: 'ลบถาวรเรียบร้อยแล้ว',
+          favAppliedToast: 'นำข้อมูลจากรายการโปรดมาใส่ในฟอร์มแล้ว',
+          favTitleRequired: 'กรุณากรอกชื่อรายการโปรด',
+          favDefaultAmount: 'จำนวนเงินเริ่มต้น (ไม่บังคับ)',
+          favLatLabel: 'ละติจูด (Lat)',
+          favLngLabel: 'ลองติจูด (Lng)',
+          favConfirmPurge: 'ต้องการลบรายการโปรดนี้ถาวรหรือไม่? (ไม่สามารถกู้คืนได้อีก)',
+          expLockTitle: 'กำหนดรหัสผ่านป้องกันไฟล์ส่งออก (ไม่บังคับ)',
+          expLockEnable: 'ใส่รหัสผ่านสำหรับไฟล์ที่ส่งออก (เปิดดูบนเครื่องอื่นต้องกรอกรหัสผ่าน)',
+          expLockPassPlaceholder: 'ตั้งรหัสผ่านสำหรับเปิดไฟล์ (เว้นว่างหากไม่ต้องการล็อก)',
+          expLockHintPdf: 'สำหรับ PDF: ระบบจะสร้างไฟล์ PDF เข้ารหัสจริง (128-bit) ที่ถามรหัสผ่านทันทีใน Chrome / Adobe / มือถือทุกเครื่อง',
+          expLockHintOther: 'สำหรับ Excel / CSV / JSON: จะส่งออกเป็นไฟล์ .html เข้ารหัส (AES-256-GCM) ที่เปิดด้วยเบราว์เซอร์เพื่อปลดล็อกและดาวน์โหลดไฟล์จริงได้ทันที',
+          expLockNeedPass: 'กรุณากรอกรหัสผ่านก่อนส่งออก หรือยกเลิกการติ๊กล็อกไฟล์',
+          expLockPdfCreating: 'กำลังสร้างไฟล์ PDF เข้ารหัส...',
+          expLockPdfDone: 'ดาวน์โหลดไฟล์ PDF ที่มีรหัสผ่านเรียบร้อยแล้ว',
+          expLockVaultDone: 'ดาวน์โหลดไฟล์เข้ารหัสเรียบร้อยแล้ว',
+          expHistTitle: 'ประวัติการส่งออกข้อมูล',
+          expHistSearchPlaceholder: 'ค้นหาชื่อไฟล์, รูปแบบ, ผู้ส่งออก, ชื่อรายการในประวัติ...',
+          expHistEmpty: 'ยังไม่มีประวัติการส่งออกข้อมูล',
+          expHistViewDetail: 'ดูรายละเอียดทั้งหมด',
+          expHistDelete: 'ลบประวัติ',
+          expHistClearAll: 'ล้างประวัติทั้งหมด',
+          expHistConfirmClear: 'ต้องการล้างประวัติการส่งออกข้อมูลทั้งหมดหรือไม่?',
+          expHistProtected: 'มีรหัสผ่าน',
+          expHistUnprotected: 'ไม่ใส่รหัสผ่าน',
+          expHistDateRange: 'ช่วงวันที่ข้อมูล',
+          expHistColumns: 'คอลัมน์ที่ส่งออก',
+          expHistFilters: 'ตัวกรอง / เงื่อนไข',
+          expHistOptions: 'ตัวเลือกรายงาน',
+          expHistExportedBy: 'ผู้ส่งออก',
+          expHistItemCount: 'จำนวนรายการ',
+          expHistFileSize: 'ขนาดไฟล์',
+          expHistItemsHeading: 'รายการทั้งหมดที่ถูกส่งออกในครั้งนี้',
+          expHistTruncated: 'บันทึกตัวอย่างรายการสูงสุด 500 รายการแรกเพื่อประหยัดพื้นที่จัดเก็บ',
+          expHistModalTitle: 'รายละเอียดประวัติการส่งออกข้อมูล',
           expShowTitle: 'แสดงชื่อหัวข้อรายงาน',
           expShowSubtitle: 'แสดงช่วงตัวกรอง/หมายเหตุ',
           expShowTotals: 'แสดงแถวสรุปยอดรวม (รายรับ / รายจ่าย)',
@@ -3705,6 +4303,71 @@
           timeFormatLabel: 'Time format',
           colorizeWeekdaysLabel: 'Colorize dates by weekday (Sun Red / Mon Yellow / Tue Pink / Wed Green / Thu Orange / Fri Blue / Sat Purple)',
           exportOptionsTitle: 'Extra Export / Print Options',
+          favBtn: 'Favorites',
+          favModalTitle: 'Favorites & Deleted Items',
+          favTabActive: 'Favorites',
+          favTabDeleted: 'Deleted Items',
+          favAddBtn: '+ Add Favorite',
+          favAddFromFormBtn: '+ Save from Form',
+          favEditHeading: 'Edit Favorite',
+          favNewHeading: 'New Favorite',
+          favSaveBtn: 'Save Favorite',
+          favUseBtn: 'Use',
+          favDeleteBtn: 'Delete',
+          favRestoreBtn: 'Restore',
+          favPurgeBtn: 'Delete Permanently',
+          favSearchPlaceholder: 'Search title, details, place, coordinates...',
+          favEmpty: 'No saved favorites yet. Click Add to store frequent items.',
+          favDeletedEmpty: 'No deleted favorites.',
+          favCreatedAt: 'Added',
+          favUpdatedAt: 'Last updated',
+          favRestoredAt: 'Restored',
+          favDeletedAt: 'Deleted',
+          favConflictTitle: 'Duplicate Favorite Detected',
+          favConflictDesc: 'The item you are restoring matches an existing active favorite. Choose how to proceed:',
+          favExistingLabel: 'Current Active Item',
+          favRestoringLabel: 'Restoring Item',
+          favOverwriteBtn: 'Overwrite existing',
+          favKeepBothBtn: 'Keep both old & new',
+          favSavedToast: 'Favorite saved',
+          favDeletedToast: 'Moved to Deleted Items',
+          favRestoredToast: 'Favorite restored',
+          favOverwrittenToast: 'Existing favorite overwritten with restored data',
+          favPurgedToast: 'Permanently deleted',
+          favAppliedToast: 'Filled form from favorite',
+          favTitleRequired: 'Please enter a favorite title',
+          favDefaultAmount: 'Default amount (optional)',
+          favLatLabel: 'Latitude (Lat)',
+          favLngLabel: 'Longitude (Lng)',
+          favConfirmPurge: 'Permanently delete this favorite? This cannot be undone.',
+          expLockTitle: 'Password Protection (Optional)',
+          expLockEnable: 'Require password to open exported file',
+          expLockPassPlaceholder: 'Set file password (leave empty for no password)',
+          expLockHintPdf: 'PDF: generates a natively encrypted 128-bit PDF that prompts for password on any device/PDF viewer.',
+          expLockHintOther: 'Excel / CSV / JSON: exports a standalone AES-256-GCM locked .html vault that unlocks the original file in any browser.',
+          expLockNeedPass: 'Please enter a password or uncheck password protection.',
+          expLockPdfCreating: 'Generating encrypted PDF...',
+          expLockPdfDone: 'Encrypted PDF downloaded',
+          expLockVaultDone: 'Password-protected file downloaded',
+          expHistTitle: 'Export History',
+          expHistSearchPlaceholder: 'Search filename, format, user, exported item...',
+          expHistEmpty: 'No export history yet',
+          expHistViewDetail: 'View full details',
+          expHistDelete: 'Remove log',
+          expHistClearAll: 'Clear all history',
+          expHistConfirmClear: 'Clear all export history logs?',
+          expHistProtected: 'Password protected',
+          expHistUnprotected: 'No password',
+          expHistDateRange: 'Data date range',
+          expHistColumns: 'Exported columns',
+          expHistFilters: 'Filter criteria',
+          expHistOptions: 'Report options',
+          expHistExportedBy: 'Exported by',
+          expHistItemCount: 'Items',
+          expHistFileSize: 'File size',
+          expHistItemsHeading: 'All items included in this export',
+          expHistTruncated: 'Stored first 500 items snapshot to conserve browser storage.',
+          expHistModalTitle: 'Export History Details',
           expShowTitle: 'Show report title',
           expShowSubtitle: 'Show filter subtitle',
           expShowTotals: 'Show totals summary row',
@@ -4049,6 +4712,43 @@
               batchId: null, deleted: false, attachments: [], createdBy: 'admin', createdAt: new Date().toISOString()
             }
           ],
+          favorites: [
+            {
+              id: 'fav-demo-1',
+              title: 'กาแฟเย็น 2 แก้ว',
+              details: 'หวานน้อย แยกน้ำแข็ง',
+              category: 'อาหารและเครื่องดื่ม',
+              type: 'expense',
+              amount: 150,
+              locationName: 'สยามพารากอน',
+              lat: 13.7462,
+              lng: 100.5347,
+              mapsUrl: 'https://www.google.com/maps?q=13.7462,100.5347',
+              createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+              updatedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+              restoredAt: null,
+              deleted: false,
+              deletedAt: null
+            },
+            {
+              id: 'fav-demo-2',
+              title: 'ค่ารถไฟฟ้า BTS รายวัน',
+              details: 'เดินทางไป-กลับทำงาน',
+              category: 'เดินทางและขนส่ง',
+              type: 'expense',
+              amount: 118,
+              locationName: 'BTS อโศก',
+              lat: 13.7370,
+              lng: 100.5604,
+              mapsUrl: 'https://www.google.com/maps?q=13.737,100.5604',
+              createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
+              updatedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+              restoredAt: null,
+              deleted: false,
+              deletedAt: null
+            }
+          ],
+          exportHistory: [],
           auditLogs: [
             { id: 'log-1', timestamp: new Date().toISOString(), actor: 'system', action: 'SYSTEM_INIT', before: null, after: { message: 'Initialized FinTrack Cloud local workspace' } }
           ]
@@ -4074,7 +4774,8 @@
       let anPage = { page: 1, pageSize: 10 };
 
       let searchState = { query: '', scope: 'all', page: 1, pageSize: 10 };
-      let exportState = { source: 'filtered', page: 1, pageSize: 10 };
+      let exportState = { source: 'filtered', page: 1, pageSize: 10, histPage: 1, histPageSize: 10, histQuery: '', lockEnabled: false, lockPassword: '', showLockPass: false };
+      let favModalState = { tab: 'active', query: '', page: 1, pageSize: 10, delPage: 1, delPageSize: 10, editingId: null, showForm: false };
       let auditState = { query: '', page: 1, pageSize: 10 };
       let userPage = { page: 1, pageSize: 10 };
 
@@ -4842,8 +5543,8 @@
         return html;
       }
 
-      function bindPager(container, onChange) {
-        const el = container.querySelector('.pager');
+      function bindPager(container, onChange, prefix) {
+        const el = prefix ? container.querySelector('.pager[data-pager="' + prefix + '"]') : container.querySelector('.pager');
         if (!el) return;
         el.querySelectorAll('.page-btn[data-go]').forEach(function (btn) {
           btn.onclick = function () {
@@ -5809,6 +6510,7 @@
                 '<div class="col-12 ac-wrap"><label class="label" for="txTitle">' + C.escapeHtml(t('itemTitle')) + '</label>' +
                   '<div class="tx-title-row">' +
                     '<input id="txTitle" class="input" type="text" required autocomplete="off" value="' + C.escapeHtml(txForm.title) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+                    '<button type="button" class="btn btn-sm" id="btnOpenFavorites" title="' + C.escapeHtml(t('favModalTitle')) + '"' + (!canEdit ? ' disabled' : '') + ' style="flex-shrink:0;white-space:nowrap;">★ ' + C.escapeHtml(t('favBtn')) + '</button>' +
                     '<button type="button" class="btn btn-sm" id="btnOpenItemHist" title="' + C.escapeHtml(lang === 'en' ? 'Pick from previous / frequent items' : 'เลือกจากประวัติรายการเดิมหรือรายการที่ใช้บ่อย') + '"' + (!canEdit ? ' disabled' : '') + ' style="flex-shrink:0;white-space:nowrap;">📋 ' + C.escapeHtml(lang === 'en' ? 'History' : 'ประวัติ') + '</button>' +
                   '</div>' +
                   '<div id="txSuggestPopup" class="tx-suggest-popup hidden" role="listbox" aria-label="' + C.escapeHtml(lang === 'en' ? 'Previous matching items' : 'รายการที่ตรงกันหรือใช้บ่อย') + '"></div>' +
@@ -6061,6 +6763,352 @@
         if (clrTmBtn) clrTmBtn.onclick = function () { txForm.time = ''; if (tmIn) tmIn.value = ''; };
         const titleIn = document.getElementById('txTitle');
         const sugPop = document.getElementById('txSuggestPopup');
+        const favBtn = document.getElementById('btnOpenFavorites');
+        const applyFavoriteToForm = function (fav) {
+          if (!fav) return;
+          const langNow = state.settings.lang || 'th';
+          txForm.type = fav.type === 'income' ? 'income' : 'expense';
+          const allowedCats = CATEGORIES[txForm.type] || [];
+          txForm.category = allowedCats.indexOf(fav.category) !== -1 ? fav.category : (allowedCats[0] || fav.category || '');
+          txForm.title = fav.title || '';
+          txForm.baseTitle = fav.title || '';
+          txForm.details = fav.details || '';
+          txForm.units = [];
+          if (fav.amount != null && Number(fav.amount) > 0) txForm.amount = String(fav.amount);
+          txForm.place = fav.locationName || '';
+          txForm.lat = fav.lat != null ? fav.lat : null;
+          txForm.lng = fav.lng != null ? fav.lng : null;
+          txForm.mapsUrl = fav.mapsUrl || (txForm.lat != null && txForm.lng != null ? ('https://www.google.com/maps?q=' + txForm.lat + ',' + txForm.lng) : '');
+          closeModal();
+          renderTransactionsTab();
+          if (getActiveMapsKey() && typeof syncMarkerOnRealMap === 'function') {
+            syncMarkerOnRealMap(txForm.lat, txForm.lng, txForm.lat != null && txForm.lng != null);
+          }
+          toast(t('favAppliedToast') + ': ' + fav.title, 'success');
+        };
+        const renderFavTimestampRow = function (fav) {
+          const parts = [];
+          if (fav.createdAt) parts.push('<span>' + C.escapeHtml(t('favCreatedAt')) + ': ' + renderFormattedDateTimeHtml(fav.createdAt, 'transactions') + '</span>');
+          if (fav.updatedAt) parts.push('<span>' + C.escapeHtml(t('favUpdatedAt')) + ': ' + renderFormattedDateTimeHtml(fav.updatedAt, 'transactions') + '</span>');
+          if (fav.restoredAt) parts.push('<span style="color:var(--income);font-weight:600;">↺ ' + C.escapeHtml(t('favRestoredAt')) + ': ' + renderFormattedDateTimeHtml(fav.restoredAt, 'transactions') + '</span>');
+          if (fav.deleted && fav.deletedAt) parts.push('<span style="color:var(--expense);font-weight:600;">🗑 ' + C.escapeHtml(t('favDeletedAt')) + ': ' + renderFormattedDateTimeHtml(fav.deletedAt, 'transactions') + '</span>');
+          return '<div class="fav-ts-row tabular">' + parts.join('') + '</div>';
+        };
+        const openFavConflictModal = function (delItem, conflict) {
+          const ex = conflict.match;
+          const langNow = state.settings.lang || 'th';
+          const renderSide = function (label, it) {
+            return '<div class="fav-conflict-card">' +
+              '<div style="font-weight:700;margin-bottom:4px;color:var(--accent-text);">' + C.escapeHtml(label) + '</div>' +
+              '<div><strong>' + C.escapeHtml(it.title) + '</strong></div>' +
+              (it.details ? '<div class="meta-line">' + C.escapeHtml(it.details) + '</div>' : '') +
+              '<div class="meta-line">' + C.escapeHtml(it.type === 'income' ? t('income') : t('expense')) + (it.category ? ' · ' + C.escapeHtml(it.category) : '') + (it.amount != null ? (' · ' + C.formatMoney(it.amount, langNow) + ' ' + C.escapeHtml(t('thb'))) : '') + '</div>' +
+              ((it.locationName || it.lat != null) ? '<div class="meta-line">📍 ' + C.escapeHtml(it.locationName || '—') + (it.lat != null && it.lng != null ? (' (' + it.lat + ', ' + it.lng + ')') : '') + '</div>' : '') +
+              renderFavTimestampRow(it) +
+            '</div>';
+          };
+          const bodyHtml =
+            '<p style="margin:0 0 8px;line-height:1.5;font-size:13px;color:var(--text-muted);">' + C.escapeHtml(t('favConflictDesc')) + '</p>' +
+            '<div class="fav-conflict-grid">' +
+              renderSide(t('favExistingLabel'), ex) +
+              renderSide(t('favRestoringLabel'), delItem) +
+            '</div>';
+          const footHtml =
+            '<button type="button" class="btn" id="favConfCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
+            '<button type="button" class="btn" id="favConfBoth">' + C.escapeHtml(t('favKeepBothBtn')) + '</button>' +
+            '<button type="button" class="btn btn-primary" id="favConfOverwrite">' + C.escapeHtml(t('favOverwriteBtn')) + '</button>';
+          openModal('⚠️ ' + t('favConflictTitle'), bodyHtml, footHtml, true);
+          document.getElementById('favConfCancel').onclick = function () { openFavoritesModal(); };
+          document.getElementById('favConfOverwrite').onclick = function () {
+            const res = C.restoreFavoriteItem(state.favorites, delItem.id, 'overwrite', ex.id, new Date().toISOString());
+            state.favorites = res.favorites;
+            pushAudit('FAV_RESTORE_OVERWRITE', ex, res.restoredItem);
+            persist();
+            toast(t('favOverwrittenToast'), 'success');
+            favModalState.tab = 'active';
+            openFavoritesModal();
+          };
+          document.getElementById('favConfBoth').onclick = function () {
+            const res = C.restoreFavoriteItem(state.favorites, delItem.id, 'both', ex.id, new Date().toISOString());
+            state.favorites = res.favorites;
+            pushAudit('FAV_RESTORE_BOTH', null, res.restoredItem);
+            persist();
+            toast(t('favRestoredToast'), 'success');
+            favModalState.tab = 'active';
+            openFavoritesModal();
+          };
+        };
+        const openFavoritesModal = function () {
+          if (!Array.isArray(state.favorites)) state.favorites = [];
+          const langNow = state.settings.lang || 'th';
+          const activeAll = state.favorites.filter(function (x) { return x && !x.deleted; });
+          const deletedAll = state.favorites.filter(function (x) { return x && x.deleted; });
+          const q = String(favModalState.query || '').trim().toLowerCase();
+          const filterFn = function (it) {
+            if (!q) return true;
+            return [it.title, it.details, it.category, it.locationName, it.lat != null ? String(it.lat) : '', it.lng != null ? String(it.lng) : ''].join(' ').toLowerCase().includes(q);
+          };
+          const isDelTab = favModalState.tab === 'deleted';
+          const sourceList = (isDelTab ? deletedAll : activeAll).filter(filterFn).sort(function (a, b) {
+            const ka = isDelTab ? (a.deletedAt || a.updatedAt || '') : (a.updatedAt || a.createdAt || '');
+            const kb = isDelTab ? (b.deletedAt || b.updatedAt || '') : (b.updatedAt || b.createdAt || '');
+            return kb.localeCompare(ka);
+          });
+          const pInfo = C.paginate(sourceList, isDelTab ? favModalState.delPage : favModalState.page, isDelTab ? favModalState.delPageSize : favModalState.pageSize);
+          if (isDelTab) favModalState.delPage = pInfo.page; else favModalState.page = pInfo.page;
+
+          const editingItem = favModalState.editingId
+            ? state.favorites.find(function (x) { return x && x.id === favModalState.editingId; })
+            : null;
+          const draft = editingItem || favModalState.draft || {
+            title: '', details: '', category: CATEGORIES.expense[0] || '', type: 'expense', amount: '', locationName: '', lat: '', lng: ''
+          };
+          const catOpts = (CATEGORIES[draft.type === 'income' ? 'income' : 'expense'] || []).map(function (c) {
+            return '<option value="' + C.escapeHtml(c) + '"' + (c === draft.category ? ' selected' : '') + '>' + C.escapeHtml(c) + '</option>';
+          }).join('');
+
+          const formHtml = (!isDelTab && favModalState.showForm)
+            ? '<form id="favEditForm" class="fav-form-box">' +
+                '<div class="between" style="margin-bottom:8px;"><strong>' + C.escapeHtml(editingItem ? t('favEditHeading') : t('favNewHeading')) + '</strong>' +
+                  '<button type="button" class="btn btn-xs" id="btnFavFormClose">×</button></div>' +
+                '<div class="form-grid">' +
+                  '<div class="col-6"><label class="label">' + C.escapeHtml(t('itemTitle')) + ' *</label><input id="favTitleIn" class="input" type="text" required value="' + C.escapeHtml(draft.title || '') + '" /></div>' +
+                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('colType')) + '</label><select id="favTypeIn" class="select"><option value="expense"' + (draft.type !== 'income' ? ' selected' : '') + '>' + C.escapeHtml(t('expense')) + '</option><option value="income"' + (draft.type === 'income' ? ' selected' : '') + '>' + C.escapeHtml(t('income')) + '</option></select></div>' +
+                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('category')) + '</label><select id="favCatIn" class="select">' + catOpts + '</select></div>' +
+                  '<div class="col-8"><label class="label">' + C.escapeHtml(t('detailsLabel')) + '</label><input id="favDetailsIn" class="input" type="text" value="' + C.escapeHtml(draft.details || '') + '" /></div>' +
+                  '<div class="col-4"><label class="label">' + C.escapeHtml(t('favDefaultAmount')) + '</label><input id="favAmtIn" class="input tabular" type="number" step="0.01" min="0" value="' + C.escapeHtml(draft.amount != null ? String(draft.amount) : '') + '" /></div>' +
+                  '<div class="col-6"><label class="label">' + C.escapeHtml(t('location')) + '</label><input id="favLocIn" class="input" type="text" value="' + C.escapeHtml(draft.locationName || '') + '" /></div>' +
+                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('favLatLabel')) + '</label><input id="favLatIn" class="input tabular" type="number" step="any" placeholder="13.7462" value="' + C.escapeHtml(draft.lat != null ? String(draft.lat) : '') + '" /></div>' +
+                  '<div class="col-3"><label class="label">' + C.escapeHtml(t('favLngLabel')) + '</label><input id="favLngIn" class="input tabular" type="number" step="any" placeholder="100.5347" value="' + C.escapeHtml(draft.lng != null ? String(draft.lng) : '') + '" /></div>' +
+                '</div>' +
+                '<div class="row" style="margin-top:10px;justify-content:flex-end;">' +
+                  '<button type="button" class="btn btn-sm" id="btnFavFormCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
+                  '<button type="submit" class="btn btn-sm btn-primary" id="btnFavFormSave">' + C.escapeHtml(t('favSaveBtn')) + '</button>' +
+                '</div>' +
+              '</form>'
+            : '';
+
+          const cardsHtml = pInfo.slice.length === 0
+            ? '<div class="empty-state" style="padding:24px 12px;">' + C.escapeHtml(isDelTab ? t('favDeletedEmpty') : t('favEmpty')) + '</div>'
+            : '<div class="fav-list">' + pInfo.slice.map(function (fav) {
+                const amtText = fav.amount != null ? ((fav.type === 'income' ? '+' : '-') + C.formatMoney(fav.amount, langNow) + ' ' + t('thb')) : '';
+                const locChips = [];
+                locChips.push('<span class="tx-suggest-chip">' + C.escapeHtml((fav.type === 'income' ? t('income') : t('expense')) + (fav.category ? ' · ' + fav.category : '')) + '</span>');
+                if (fav.locationName) locChips.push('<span class="tx-suggest-chip">📍 ' + C.escapeHtml(fav.locationName) + '</span>');
+                if (fav.lat != null && fav.lng != null) locChips.push('<span class="tx-suggest-chip tabular">Lat: ' + fav.lat + ', Lng: ' + fav.lng + '</span>');
+                const actionsHtml = isDelTab
+                  ? '<button type="button" class="btn btn-xs btn-primary" data-fav-restore="' + C.escapeHtml(fav.id) + '">↺ ' + C.escapeHtml(t('favRestoreBtn')) + '</button>' +
+                    '<button type="button" class="btn btn-xs btn-danger" data-fav-purge="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favPurgeBtn')) + '</button>'
+                  : '<button type="button" class="btn btn-xs btn-primary" data-fav-use="' + C.escapeHtml(fav.id) + '">✓ ' + C.escapeHtml(t('favUseBtn')) + '</button>' +
+                    '<button type="button" class="btn btn-xs" data-fav-edit="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('edit')) + '</button>' +
+                    '<button type="button" class="btn btn-xs btn-danger" data-fav-del="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favDeleteBtn')) + '</button>';
+                return '<div class="fav-card" data-fav-card="' + C.escapeHtml(fav.id) + '">' +
+                  '<div class="fav-card-top">' +
+                    '<div><div class="fav-card-title">' + (isDelTab ? '' : '★ ') + C.escapeHtml(fav.title) + '</div>' +
+                    (fav.details ? '<div class="fav-card-desc">' + C.escapeHtml(fav.details) + '</div>' : '') + '</div>' +
+                    (amtText ? '<span class="fav-card-amt ' + fav.type + '">' + C.escapeHtml(amtText) + '</span>' : '') +
+                  '</div>' +
+                  '<div class="fav-card-meta">' + locChips.join('') + '</div>' +
+                  renderFavTimestampRow(fav) +
+                  '<div class="fav-card-actions">' + actionsHtml + '</div>' +
+                '</div>';
+              }).join('') + '</div>';
+
+          const bodyHtml =
+            '<div class="between" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+              '<div class="segmented">' +
+                '<button type="button" class="seg-btn' + (!isDelTab ? ' active' : '') + '" data-fav-tab="active">★ ' + C.escapeHtml(t('favTabActive')) + ' (' + activeAll.length + ')</button>' +
+                '<button type="button" class="seg-btn' + (isDelTab ? ' active' : '') + '" data-fav-tab="deleted">🗑 ' + C.escapeHtml(t('favTabDeleted')) + ' (' + deletedAll.length + ')</button>' +
+              '</div>' +
+              (!isDelTab
+                ? '<div class="row" style="gap:6px;">' +
+                    '<button type="button" class="btn btn-xs" id="btnFavAddFromForm">' + C.escapeHtml(t('favAddFromFormBtn')) + '</button>' +
+                    '<button type="button" class="btn btn-xs btn-primary" id="btnFavAddNew">' + C.escapeHtml(t('favAddBtn')) + '</button>' +
+                  '</div>'
+                : '') +
+            '</div>' +
+            '<input id="favSearchInput" class="input" type="search" placeholder="' + C.escapeHtml(t('favSearchPlaceholder')) + '" value="' + C.escapeHtml(favModalState.query || '') + '" />' +
+            formHtml +
+            cardsHtml +
+            '<div style="margin-top:10px;">' + renderPager(isDelTab ? 'favDeleted' : 'favActive', pInfo) + '</div>';
+
+          const footHtml = '<button type="button" class="btn" id="btnFavModalClose">' + C.escapeHtml(t('close')) + '</button>';
+          openModal('★ ' + t('favModalTitle'), bodyHtml, footHtml, true);
+
+          const mBody = document.getElementById('modalBody');
+          document.getElementById('btnFavModalClose').onclick = closeModal;
+          mBody.querySelectorAll('[data-fav-tab]').forEach(function (b) {
+            b.onclick = function () {
+              favModalState.tab = b.getAttribute('data-fav-tab');
+              favModalState.showForm = false;
+              favModalState.editingId = null;
+              openFavoritesModal();
+            };
+          });
+          const sIn = document.getElementById('favSearchInput');
+          if (sIn) {
+            sIn.oninput = function () {
+              const pos = sIn.selectionStart;
+              favModalState.query = sIn.value;
+              if (isDelTab) favModalState.delPage = 1; else favModalState.page = 1;
+              openFavoritesModal();
+              const nextS = document.getElementById('favSearchInput');
+              if (nextS) { nextS.focus(); try { nextS.setSelectionRange(pos, pos); } catch (_) {} }
+            };
+          }
+          const addNewBtn = document.getElementById('btnFavAddNew');
+          if (addNewBtn) addNewBtn.onclick = function () {
+            favModalState.editingId = null;
+            favModalState.draft = { title: '', details: '', category: CATEGORIES.expense[0] || '', type: 'expense', amount: '', locationName: '', lat: '', lng: '' };
+            favModalState.showForm = true;
+            openFavoritesModal();
+          };
+          const addFromFormBtn = document.getElementById('btnFavAddFromForm');
+          if (addFromFormBtn) addFromFormBtn.onclick = function () {
+            favModalState.editingId = null;
+            favModalState.draft = {
+              title: txForm.title || '',
+              details: txForm.details || '',
+              type: txForm.type || 'expense',
+              category: txForm.category || CATEGORIES[txForm.type || 'expense'][0] || '',
+              amount: txForm.amount || '',
+              locationName: txForm.place || '',
+              lat: txForm.lat != null ? String(txForm.lat) : '',
+              lng: txForm.lng != null ? String(txForm.lng) : ''
+            };
+            favModalState.showForm = true;
+            openFavoritesModal();
+          };
+          const favFormEl = document.getElementById('favEditForm');
+          if (favFormEl) {
+            const closeFormFn = function () { favModalState.showForm = false; favModalState.editingId = null; favModalState.draft = null; openFavoritesModal(); };
+            document.getElementById('btnFavFormClose').onclick = closeFormFn;
+            document.getElementById('btnFavFormCancel').onclick = closeFormFn;
+            const favTypeEl = document.getElementById('favTypeIn');
+            const favCatEl = document.getElementById('favCatIn');
+            favTypeEl.onchange = function () {
+              const list = CATEGORIES[favTypeEl.value === 'income' ? 'income' : 'expense'] || [];
+              favCatEl.innerHTML = list.map(function (c) { return '<option value="' + C.escapeHtml(c) + '">' + C.escapeHtml(c) + '</option>'; }).join('');
+            };
+            favFormEl.onsubmit = function (ev) {
+              ev.preventDefault();
+              const titleVal = document.getElementById('favTitleIn').value.trim();
+              if (!titleVal) { toast(t('favTitleRequired'), 'error'); return; }
+              const nowIso = new Date().toISOString();
+              const rawRec = {
+                id: editingItem ? editingItem.id : undefined,
+                title: titleVal,
+                details: document.getElementById('favDetailsIn').value.trim(),
+                type: favTypeEl.value === 'income' ? 'income' : 'expense',
+                category: favCatEl.value,
+                amount: document.getElementById('favAmtIn').value,
+                locationName: document.getElementById('favLocIn').value.trim(),
+                lat: document.getElementById('favLatIn').value,
+                lng: document.getElementById('favLngIn').value,
+                createdAt: editingItem ? editingItem.createdAt : nowIso,
+                updatedAt: nowIso,
+                restoredAt: editingItem ? editingItem.restoredAt : null,
+                deleted: false,
+                deletedAt: null
+              };
+              const norm = C.normalizeFavoriteItem(rawRec, nowIso);
+              if (editingItem) {
+                const idx = state.favorites.findIndex(function (x) { return x && x.id === editingItem.id; });
+                if (idx !== -1) state.favorites[idx] = norm;
+                pushAudit('FAV_UPDATE', editingItem, norm);
+              } else {
+                state.favorites.unshift(norm);
+                pushAudit('FAV_CREATE', null, norm);
+              }
+              favModalState.showForm = false;
+              favModalState.editingId = null;
+              favModalState.draft = null;
+              persist();
+              toast(t('favSavedToast'), 'success');
+              openFavoritesModal();
+            };
+          }
+          mBody.querySelectorAll('[data-fav-use]').forEach(function (b) {
+            b.onclick = function () {
+              const f = state.favorites.find(function (x) { return x && x.id === b.getAttribute('data-fav-use'); });
+              applyFavoriteToForm(f);
+            };
+          });
+          mBody.querySelectorAll('[data-fav-edit]').forEach(function (b) {
+            b.onclick = function () {
+              favModalState.editingId = b.getAttribute('data-fav-edit');
+              favModalState.draft = null;
+              favModalState.showForm = true;
+              openFavoritesModal();
+            };
+          });
+          mBody.querySelectorAll('[data-fav-del]').forEach(function (b) {
+            b.onclick = function () {
+              const id = b.getAttribute('data-fav-del');
+              const f = state.favorites.find(function (x) { return x && x.id === id; });
+              if (!f) return;
+              const before = Object.assign({}, f);
+              f.deleted = true;
+              f.deletedAt = new Date().toISOString();
+              pushAudit('FAV_DELETE', before, f);
+              persist();
+              toast(t('favDeletedToast'), 'info');
+              openFavoritesModal();
+            };
+          });
+          mBody.querySelectorAll('[data-fav-restore]').forEach(function (b) {
+            b.onclick = function () {
+              const id = b.getAttribute('data-fav-restore');
+              const delItem = state.favorites.find(function (x) { return x && x.id === id; });
+              if (!delItem) return;
+              const conflict = C.findFavoriteConflict(state.favorites, delItem);
+              if (conflict) {
+                openFavConflictModal(delItem, conflict);
+                return;
+              }
+              const res = C.restoreFavoriteItem(state.favorites, id, 'both', null, new Date().toISOString());
+              state.favorites = res.favorites;
+              pushAudit('FAV_RESTORE', null, res.restoredItem);
+              persist();
+              toast(t('favRestoredToast'), 'success');
+              favModalState.tab = 'active';
+              openFavoritesModal();
+            };
+          });
+          mBody.querySelectorAll('[data-fav-purge]').forEach(function (b) {
+            b.onclick = function () {
+              const id = b.getAttribute('data-fav-purge');
+              confirmDialog(t('favConfirmPurge'), function () {
+                const f = state.favorites.find(function (x) { return x && x.id === id; });
+                state.favorites = state.favorites.filter(function (x) { return x && x.id !== id; });
+                pushAudit('FAV_PURGE', f, null);
+                persist();
+                toast(t('favPurgedToast'), 'info');
+                openFavoritesModal();
+              });
+            };
+          });
+          bindPager(mBody, function (upd) {
+            if (isDelTab) {
+              if (upd.page !== undefined) favModalState.delPage = upd.page;
+              if (upd.pageSize !== undefined) favModalState.delPageSize = upd.pageSize;
+            } else {
+              if (upd.page !== undefined) favModalState.page = upd.page;
+              if (upd.pageSize !== undefined) favModalState.pageSize = upd.pageSize;
+            }
+            openFavoritesModal();
+          }, isDelTab ? 'favDeleted' : 'favActive');
+        };
+        if (favBtn) {
+          favBtn.onclick = function (ev) {
+            ev.stopPropagation();
+            if (sugPop) sugPop.classList.add('hidden');
+            favModalState.tab = 'active';
+            favModalState.showForm = false;
+            favModalState.editingId = null;
+            openFavoritesModal();
+          };
+        }
         const histBtn = document.getElementById('btnOpenItemHist');
         let currentSugList = [];
         const applyTxSuggestion = function (sug) {
@@ -7053,9 +8101,296 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       }
 
+      function buildActiveExportFilterSummary() {
+        if (exportState.source === 'all') return t('useAll');
+        const parts = [t('useFiltered')];
+        if (txFilter.preset && txFilter.preset !== 'all') parts.push('ช่วง: ' + txFilter.preset);
+        if (txFilter.start || txFilter.end) parts.push((txFilter.start || '...') + ' → ' + (txFilter.end || '...'));
+        if (txFilter.timeStart || txFilter.timeEnd) parts.push('เวลา: ' + (txFilter.timeStart || '--:--') + '-' + (txFilter.timeEnd || '--:--'));
+        if (txFilter.itemQuery) parts.push('ค้นหา: "' + txFilter.itemQuery + '"');
+        if (Array.isArray(txFilter.multiRanges) && txFilter.multiRanges.length) parts.push('Multi-range: ' + txFilter.multiRanges.length);
+        return parts.join(' · ');
+      }
+
+      function recordExportHistory(format, fileName, items, cols, expOpts, isProtected, byteSize) {
+        if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
+        const user = currentUser();
+        const actorLabel = user ? (user.displayName + ' (' + user.username + ')') : 'system';
+        const rec = C.buildExportHistoryRecord({
+          format: format,
+          fileName: fileName,
+          source: exportState.source,
+          protected: isProtected,
+          filterSummary: buildActiveExportFilterSummary(),
+          columns: cols,
+          exportOptions: expOpts,
+          items: items,
+          exportedBy: actorLabel,
+          byteSize: byteSize
+        });
+        state.exportHistory.unshift(rec);
+        if (state.exportHistory.length > 200) state.exportHistory.length = 200;
+        return rec;
+      }
+
+      function canvasWrapText(ctx, text, maxWidth) {
+        const s = String(text || '');
+        if (!s) return [''];
+        const chars = Array.from(s);
+        const lines = [];
+        let line = '';
+        for (let i = 0; i < chars.length; i++) {
+          const test = line + chars[i];
+          if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+            lines.push(line);
+            line = chars[i];
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        return lines;
+      }
+
+      function dataUrlToBytes(dataUrl) {
+        const b64 = String(dataUrl).split(',')[1] || '';
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      function renderReportToEncryptedPdf(items, eCols, expOpts, password) {
+        const lang = state.settings.lang || 'th';
+        const ccExp = getCustomColors();
+        const headerBg = ccExp.exportHeaderBg || '#0f172a';
+        const headerTx = ccExp.exportHeaderText || '#ffffff';
+        const incColor = '#0f766e';
+        const expColor = '#be123c';
+        const fontFam = (getComputedStyle(document.body).fontFamily || '"IBM Plex Sans Thai", "Inter", sans-serif');
+        const W = 1240, H = 1754;
+        const padX = 56, padY = 56;
+        const contentW = W - padX * 2;
+        const colMeta = {
+          date: { label: t('colDate'), ratio: 0.14, align: 'left' },
+          title: { label: t('colTitleOnly'), ratio: 0.21, align: 'left' },
+          details: { label: t('colDetails'), ratio: 0.17, align: 'left' },
+          category: { label: t('colCategory'), ratio: 0.12, align: 'left' },
+          type: { label: t('colType'), ratio: 0.08, align: 'center' },
+          location: { label: t('colLoc'), ratio: 0.13, align: 'left' },
+          attachments: { label: t('attachments'), ratio: 0.09, align: 'left' },
+          amount: { label: t('colAmount'), ratio: 0.12, align: 'right' }
+        };
+        const activeCols = eCols.filter(function (k) { return Boolean(colMeta[k]); });
+        if (!activeCols.length) activeCols.push('date', 'title', 'amount');
+        const totalRatio = activeCols.reduce(function (s, k) { return s + colMeta[k].ratio; }, 0);
+        const colWidths = activeCols.map(function (k) { return Math.floor((colMeta[k].ratio / totalRatio) * contentW); });
+
+        const pages = [];
+        let canvas = null, ctx = null, y = 0;
+
+        const drawHeader = function (pageIdx) {
+          canvas = document.createElement('canvas');
+          canvas.width = W; canvas.height = H;
+          ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, W, H);
+          y = padY;
+          if (pageIdx === 0) {
+            if (expOpts.showTitle !== false) {
+              ctx.fillStyle = '#0f172a';
+              ctx.font = '700 32px ' + fontFam;
+              ctx.fillText(String(state.settings.appName || 'FinTrack Cloud'), padX, y + 30);
+              y += 42;
+            }
+            if (expOpts.showSubtitle !== false) {
+              ctx.fillStyle = '#475569';
+              ctx.font = '400 18px ' + fontFam;
+              ctx.fillText(buildActiveExportFilterSummary() + ' · ' + items.length + ' ' + t('totalItems'), padX, y + 18);
+              y += 28;
+            }
+            if (expOpts.showGeneratedAt !== false) {
+              ctx.fillStyle = '#64748b';
+              ctx.font = '400 15px ' + fontFam;
+              ctx.fillText(C.formatDateTimeWithPattern(new Date().toISOString(), getTabDatePattern('export'), state.settings.timeFormat, lang, state.settings.timezone || 'Asia/Bangkok'), padX, y + 16);
+              y += 28;
+            }
+            y += 10;
+          }
+          // Table Header
+          const hdrH = 42;
+          ctx.fillStyle = headerBg;
+          ctx.fillRect(padX, y, contentW, hdrH);
+          ctx.fillStyle = headerTx;
+          ctx.font = '600 16px ' + fontFam;
+          let x = padX;
+          activeCols.forEach(function (k, idx) {
+            const w = colWidths[idx];
+            ctx.textAlign = colMeta[k].align === 'right' ? 'right' : (colMeta[k].align === 'center' ? 'center' : 'left');
+            const tx = colMeta[k].align === 'right' ? (x + w - 10) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 10));
+            ctx.fillText(colMeta[k].label, tx, y + 26);
+            x += w;
+          });
+          ctx.textAlign = 'left';
+          y += hdrH;
+        };
+
+        const finishPage = function () {
+          if (!canvas) return;
+          ctx.fillStyle = '#64748b';
+          ctx.font = '400 14px ' + fontFam;
+          ctx.textAlign = 'right';
+          ctx.fillText('Page ' + (pages.length + 1), W - padX, H - 28);
+          ctx.textAlign = 'left';
+          pages.push({ jpegBytes: dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.90)), widthPx: W, heightPx: H });
+        };
+
+        drawHeader(0);
+        const lineH = 22;
+        items.forEach(function (tx, rowIdx) {
+          ctx.font = '400 15px ' + fontFam;
+          const cellLines = activeCols.map(function (k, idx) {
+            const w = colWidths[idx] - 20;
+            let val = '';
+            if (k === 'date') val = C.formatDateWithPattern(tx.date, getTabDatePattern('export'), lang) + (tx.time ? (' ' + C.formatTimeWithMode(tx.time, state.settings.timeFormat)) : '');
+            else if (k === 'title') val = tx.title || '';
+            else if (k === 'details') val = tx.details || '—';
+            else if (k === 'category') val = tx.category || '';
+            else if (k === 'type') val = tx.type === 'income' ? t('income') : t('expense');
+            else if (k === 'location') {
+              const loc = tx.location || {};
+              val = [loc.place || '', (loc.lat != null && loc.lng != null ? (loc.lat + ', ' + loc.lng) : '')].filter(Boolean).join(' ');
+              if (!val) val = '—';
+            } else if (k === 'attachments') val = (tx.attachments || []).map(function (a) { return a.name; }).join(', ') || '—';
+            else if (k === 'amount') val = (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang);
+            return canvasWrapText(ctx, val, Math.max(40, w));
+          });
+          const maxLines = Math.max(1, Math.max.apply(null, cellLines.map(function (l) { return l.length; })));
+          const rowH = Math.max(36, maxLines * lineH + 14);
+          if (y + rowH > H - 72) {
+            finishPage();
+            drawHeader(pages.length);
+          }
+          ctx.fillStyle = rowIdx % 2 === 1 ? '#f8fafc' : '#ffffff';
+          ctx.fillRect(padX, y, contentW, rowH);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padX, y + rowH); ctx.lineTo(padX + contentW, y + rowH); ctx.stroke();
+
+          let x = padX;
+          activeCols.forEach(function (k, idx) {
+            const w = colWidths[idx];
+            const lines = cellLines[idx];
+            ctx.fillStyle = k === 'amount' ? (tx.type === 'income' ? incColor : expColor) : '#0f172a';
+            ctx.font = (k === 'amount' ? '600 ' : '400 ') + '15px ' + fontFam;
+            ctx.textAlign = colMeta[k].align === 'right' ? 'right' : (colMeta[k].align === 'center' ? 'center' : 'left');
+            const txX = colMeta[k].align === 'right' ? (x + w - 10) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 10));
+            lines.forEach(function (ln, li) {
+              ctx.fillText(ln, txX, y + 23 + li * lineH);
+            });
+            x += w;
+          });
+          ctx.textAlign = 'left';
+          y += rowH;
+        });
+
+        if (expOpts.showTotals !== false) {
+          if (y + 54 > H - 64) { finishPage(); drawHeader(pages.length); }
+          const kpi = C.computeKpis(items);
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(padX, y, contentW, 46);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(padX, y); ctx.lineTo(padX + contentW, y); ctx.stroke();
+          ctx.font = '700 17px ' + fontFam;
+          ctx.fillStyle = '#0f172a';
+          ctx.textAlign = 'right';
+          const totLine = t('income') + ': +' + C.formatMoney(kpi.income, lang) + '   |   ' +
+            t('expense') + ': -' + C.formatMoney(kpi.expense, lang) + '   |   ' +
+            t('net') + ': ' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + ' ' + t('thb');
+          ctx.fillText(totLine, padX + contentW - 12, y + 29);
+          ctx.textAlign = 'left';
+        }
+        finishPage();
+        return C.buildPdfFromJpegPages(pages, password);
+      }
+
+      function openExportHistoryDetailModal(rec) {
+        if (!rec) return;
+        const lang = state.settings.lang || 'th';
+        const items = Array.isArray(rec.items) ? rec.items : [];
+        let detailQuery = '';
+        const renderBody = function () {
+          const q = detailQuery.trim().toLowerCase();
+          const filtered = items.filter(function (it) {
+            if (!q) return true;
+            return [it.date, it.title, it.details, it.category, it.locationName, (it.attachments || []).join(' ')].join(' ').toLowerCase().includes(q);
+          });
+          const rows = filtered.length === 0
+            ? '<tr><td colspan="6" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+            : filtered.map(function (it) {
+                const locTxt = [it.locationName || '', (it.lat != null && it.lng != null ? ('(' + it.lat + ', ' + it.lng + ')') : '')].filter(Boolean).join(' ') || '—';
+                return '<tr>' +
+                  '<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(it.date, 'export') + (it.time ? ' <span class="meta-line">' + C.escapeHtml(C.formatTimeWithMode(it.time, state.settings.timeFormat)) + '</span>' : '') + '</td>' +
+                  '<td><strong>' + C.escapeHtml(it.title) + '</strong>' + (it.details ? '<div class="meta-line">' + C.escapeHtml(it.details) + '</div>' : '') + '</td>' +
+                  '<td>' + C.escapeHtml(it.category || '—') + '</td>' +
+                  '<td>' + renderTypeBadge(it.type) + '</td>' +
+                  '<td style="font-size:12px;">' + C.escapeHtml(locTxt) + (it.attachments && it.attachments.length ? ('<div class="meta-line">📎 ' + C.escapeHtml(it.attachments.join(', ')) + '</div>') : '') + '</td>' +
+                  '<td class="num tabular ' + (it.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (it.type === 'income' ? '+' : '-') + C.formatMoney(it.amount, lang) + '</td>' +
+                '</tr>';
+              }).join('');
+          const optsList = rec.exportOptions
+            ? [
+                rec.exportOptions.showTitle ? t('expShowTitle') : '',
+                rec.exportOptions.showSubtitle ? t('expShowSubtitle') : '',
+                rec.exportOptions.showTotals ? t('expShowTotals') : '',
+                rec.exportOptions.showGeneratedAt ? t('expShowGeneratedAt') : ''
+              ].filter(Boolean).join(', ')
+            : '—';
+          return '<div class="exp-hist-meta-grid">' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('colDate')) + '</div><strong>' + renderFormattedDateTimeHtml(rec.exportedAt, 'export') + '</strong></div>' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('expHistFileSize')) + '</div><strong>' + C.escapeHtml(rec.format) + (rec.byteSize ? (' · ' + C.formatByteSize(rec.byteSize)) : '') + '</strong></div>' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('expHistExportedBy')) + '</div><strong>' + C.escapeHtml(rec.exportedBy || '—') + '</strong></div>' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('expHistDateRange')) + '</div><strong class="tabular">' + C.escapeHtml((rec.dateMin || '—') + ' – ' + (rec.dateMax || '—')) + '</strong></div>' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('income')) + ' / ' + C.escapeHtml(t('expense')) + '</div><strong class="tabular"><span class="amt-income">+' + C.formatMoney(rec.totalIncome, lang) + '</span> / <span class="amt-expense">-' + C.formatMoney(rec.totalExpense, lang) + '</span></strong></div>' +
+            '<div class="exp-hist-meta-card"><div class="meta-line">' + C.escapeHtml(t('net')) + '</div><strong class="tabular" style="color:' + (rec.net >= 0 ? 'var(--income)' : 'var(--expense)') + ';">' + (rec.net >= 0 ? '+' : '') + C.formatMoney(rec.net, lang) + ' ' + C.escapeHtml(t('thb')) + '</strong></div>' +
+          '</div>' +
+          '<div class="meta-line" style="margin-bottom:6px;"><strong>' + C.escapeHtml(t('expHistFilters')) + ':</strong> ' + C.escapeHtml(rec.filterSummary || '—') + '</div>' +
+          '<div class="meta-line" style="margin-bottom:6px;"><strong>' + C.escapeHtml(t('expHistColumns')) + ':</strong> ' + C.escapeHtml((rec.columns || []).join(', ') || '—') + ' · <strong>' + C.escapeHtml(t('expHistOptions')) + ':</strong> ' + C.escapeHtml(optsList || '—') + '</div>' +
+          '<div class="meta-line" style="margin-bottom:10px;"><strong>' + (rec.protected ? '🔒 ' : '') + C.escapeHtml(rec.fileName || '—') + '</strong> (' + C.escapeHtml(rec.protected ? t('expHistProtected') : t('expHistUnprotected')) + ')</div>' +
+          (rec.truncated ? '<div class="meta-line" style="color:var(--warn);margin-bottom:8px;">' + C.escapeHtml(t('expHistTruncated')) + '</div>' : '') +
+          '<div class="between" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;"><strong>' + C.escapeHtml(t('expHistItemsHeading')) + ' (' + filtered.length + '/' + rec.itemCount + ')</strong>' +
+            '<input id="expDetSearch" class="input" type="search" style="width:280px;max-width:100%;" placeholder="' + C.escapeHtml(t('favSearchPlaceholder')) + '" value="' + C.escapeHtml(detailQuery) + '" /></div>' +
+          '<div class="table-wrap" style="max-height:360px;overflow:auto;"><table><thead><tr>' +
+            '<th>' + C.escapeHtml(t('colDate')) + '</th>' +
+            '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' +
+            '<th>' + C.escapeHtml(t('colCategory')) + '</th>' +
+            '<th>' + C.escapeHtml(t('colType')) + '</th>' +
+            '<th>' + C.escapeHtml(t('colLoc')) + '</th>' +
+            '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' +
+          '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+        };
+        const bindSearch = function () {
+          const inp = document.getElementById('expDetSearch');
+          if (!inp) return;
+          inp.oninput = function () {
+            const pos = inp.selectionStart;
+            detailQuery = inp.value;
+            document.getElementById('modalBody').innerHTML = renderBody();
+            bindSearch();
+            const n = document.getElementById('expDetSearch');
+            if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
+          };
+        };
+        openModal(t('expHistModalTitle'), renderBody(), '<button type="button" class="btn" id="expDetClose">' + C.escapeHtml(t('close')) + '</button>', true);
+        document.getElementById('expDetClose').onclick = closeModal;
+        bindSearch();
+      }
+
       function renderExportTab() {
         const sec = document.getElementById('tab-export');
         const lang = state.settings.lang;
+        if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
         const dataset = exportState.source === 'all'
           ? state.transactions.filter(function (x) { return !x.deleted; })
           : C.filterTransactions(state.transactions, Object.assign({}, txFilter, { weekStart: state.settings.weekStart || 'sunday' }));
@@ -7099,6 +8434,38 @@
             '</td><td class="num tabular" style="font-weight:700;border-top:2px solid var(--export-accent, var(--border-strong));color:' + (expKpi.net >= 0 ? 'var(--income)' : 'var(--expense)') + ';">' + (expKpi.net >= 0 ? '+' : '') + C.formatMoney(expKpi.net, lang) + '</td></tr></tfoot>'
           : '';
 
+        // Export History list + pagination
+        const hq = String(exportState.histQuery || '').trim().toLowerCase();
+        const histFiltered = state.exportHistory.filter(function (h) {
+          if (!h) return false;
+          if (!hq) return true;
+          const itemTitles = (Array.isArray(h.items) ? h.items : []).map(function (it) { return (it.title || '') + ' ' + (it.details || ''); }).join(' ');
+          return [h.format, h.fileName, h.exportedBy, h.filterSummary, h.dateMin, h.dateMax, itemTitles].join(' ').toLowerCase().includes(hq);
+        });
+        const histPageInfo = C.paginate(histFiltered, exportState.histPage, exportState.histPageSize);
+        exportState.histPage = histPageInfo.page;
+        const histRowsHtml = histPageInfo.slice.length === 0
+          ? '<tr><td colspan="7" class="empty-state">' + C.escapeHtml(t('expHistEmpty')) + '</td></tr>'
+          : histPageInfo.slice.map(function (h) {
+              return '<tr>' +
+                '<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateTimeHtml(h.exportedAt, 'export') + '</td>' +
+                '<td><span class="exp-hist-badge fmt">' + C.escapeHtml(h.format) + '</span>' +
+                  '<div class="meta-line" style="word-break:break-all;margin-top:2px;">' + C.escapeHtml(h.fileName || '—') + '</div>' +
+                  '<span class="exp-hist-badge ' + (h.protected ? 'locked' : '') + '" style="margin-top:2px;">' + (h.protected ? '🔒 ' + C.escapeHtml(t('expHistProtected')) : C.escapeHtml(t('expHistUnprotected'))) + '</span></td>' +
+                '<td style="max-width:220px;font-size:12px;">' + C.escapeHtml(h.filterSummary || '—') +
+                  '<div class="meta-line tabular">' + C.escapeHtml((h.dateMin || '—') + ' – ' + (h.dateMax || '—')) + '</div></td>' +
+                '<td class="num tabular">' + h.itemCount + ' ' + C.escapeHtml(t('totalItems')) + '</td>' +
+                '<td class="num tabular" style="white-space:nowrap;font-size:12px;">' +
+                  '<div class="amt-income">+' + C.formatMoney(h.totalIncome, lang) + '</div>' +
+                  '<div class="amt-expense">-' + C.formatMoney(h.totalExpense, lang) + '</div></td>' +
+                '<td style="font-size:12px;">' + C.escapeHtml(h.exportedBy || '—') + (h.byteSize ? ('<div class="meta-line tabular">' + C.formatByteSize(h.byteSize) + '</div>') : '') + '</td>' +
+                '<td class="num" style="white-space:nowrap;">' +
+                  '<button type="button" class="btn btn-xs" data-exp-hist-view="' + C.escapeHtml(h.id) + '">' + C.escapeHtml(t('expHistViewDetail')) + '</button> ' +
+                  '<button type="button" class="btn btn-xs btn-danger" data-exp-hist-del="' + C.escapeHtml(h.id) + '" title="' + C.escapeHtml(t('expHistDelete')) + '">×</button>' +
+                '</td>' +
+              '</tr>';
+            }).join('');
+
         sec.innerHTML =
           '<div class="panel no-print">' +
             '<div class="panel-head">' +
@@ -7109,11 +8476,31 @@
               '</div>' +
             '</div>' +
             '<div class="row">' +
-              '<button type="button" class="btn btn-primary" id="btnPrintPdf">' + C.escapeHtml(t('printPdf')) + '</button>' +
-              '<button type="button" class="btn" id="btnExpXlsx">' + C.escapeHtml(t('exportXlsx')) + '</button>' +
-              '<button type="button" class="btn" id="btnExpCsv">' + C.escapeHtml(t('exportCsv')) + '</button>' +
-              '<button type="button" class="btn" id="btnExpJson">' + C.escapeHtml(t('exportJson')) + '</button>' +
+              '<button type="button" class="btn btn-primary" id="btnPrintPdf">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('printPdf')) : t('printPdf')) + '</button>' +
+              '<button type="button" class="btn" id="btnExpXlsx">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportXlsx')) : t('exportXlsx')) + '</button>' +
+              '<button type="button" class="btn" id="btnExpCsv">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportCsv')) : t('exportCsv')) + '</button>' +
+              '<button type="button" class="btn" id="btnExpJson">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportJson')) : t('exportJson')) + '</button>' +
               '<button type="button" class="btn" id="btnCopyJson">' + C.escapeHtml(t('copyJson')) + '</button>' +
+            '</div>' +
+            '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">' +
+              '<div class="label" style="margin-bottom:8px;">' + C.escapeHtml(t('exportOptionsTitle')) + '</div>' +
+              '<div class="form-grid">' +
+                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
+                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
+                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
+                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="exp-lock-box">' +
+              '<div class="label" style="margin-bottom:6px;">🔒 ' + C.escapeHtml(t('expLockTitle')) + '</div>' +
+              '<label class="row" style="gap:8px;cursor:pointer;margin-bottom:' + (exportState.lockEnabled ? '8px' : '0') + ';"><input type="checkbox" id="chkExpLock"' + (exportState.lockEnabled ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expLockEnable')) + '</label>' +
+              (exportState.lockEnabled
+                ? '<div class="row" style="flex-wrap:nowrap;max-width:460px;gap:6px;">' +
+                    '<input id="expLockPassInput" class="input" type="' + (exportState.showLockPass ? 'text' : 'password') + '" placeholder="' + C.escapeHtml(t('expLockPassPlaceholder')) + '" value="' + C.escapeHtml(exportState.lockPassword || '') + '" autocomplete="new-password" />' +
+                    '<button type="button" class="btn btn-sm" id="btnToggleExpLockPass">' + C.escapeHtml(exportState.showLockPass ? (lang === 'en' ? 'Hide' : 'ซ่อน') : (lang === 'en' ? 'Show' : 'แสดง')) + '</button>' +
+                  '</div>' +
+                  '<div class="meta-line" style="margin-top:6px;">• ' + C.escapeHtml(t('expLockHintPdf')) + '<br/>• ' + C.escapeHtml(t('expLockHintOther')) + '</div>'
+                : '') +
             '</div>' +
           '</div>' +
           '<div class="panel">' +
@@ -7131,17 +8518,27 @@
             renderPager('exp', pInfo) +
           '</div>' +
           '<div class="panel no-print">' +
-            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('exportOptionsTitle')) + '</h3></div>' +
-            '<div class="form-grid">' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="panel no-print">' +
             '<div class="panel-head"><h3 class="panel-title">JSON Preview</h3></div>' +
             '<textarea class="textarea code-pre" readonly id="exportJsonBox" style="min-height:180px;">' + C.escapeHtml(jsonStr) + '</textarea>' +
+          '</div>' +
+          '<div class="panel no-print" id="exportHistoryPanel">' +
+            '<div class="panel-head">' +
+              '<h3 class="panel-title">' + C.escapeHtml(t('expHistTitle')) + ' (' + state.exportHistory.length + ')</h3>' +
+              '<div class="row" style="gap:6px;">' +
+                '<input id="expHistSearch" class="input" type="search" style="width:240px;max-width:100%;" placeholder="' + C.escapeHtml(t('expHistSearchPlaceholder')) + '" value="' + C.escapeHtml(exportState.histQuery || '') + '" />' +
+                (state.exportHistory.length ? '<button type="button" class="btn btn-xs btn-danger" id="btnClearExpHist">' + C.escapeHtml(t('expHistClearAll')) + '</button>' : '') +
+              '</div>' +
+            '</div>' +
+            '<div class="table-wrap"><table><thead><tr>' +
+              '<th>' + C.escapeHtml(t('colDate')) + '</th>' +
+              '<th>' + C.escapeHtml(t('colType')) + ' / File</th>' +
+              '<th>' + C.escapeHtml(t('expHistFilters')) + '</th>' +
+              '<th class="num">' + C.escapeHtml(t('expHistItemCount')) + '</th>' +
+              '<th class="num">' + C.escapeHtml(t('income')) + ' / ' + C.escapeHtml(t('expense')) + '</th>' +
+              '<th>' + C.escapeHtml(t('expHistExportedBy')) + '</th>' +
+              '<th class="num"></th>' +
+            '</tr></thead><tbody>' + histRowsHtml + '</tbody></table></div>' +
+            renderPager('expHist', histPageInfo) +
           '</div>';
 
         sec.querySelectorAll('[data-exp-opt]').forEach(function (chk) {
@@ -7154,13 +8551,75 @@
             renderExportTab();
           };
         });
+        const lockChk = document.getElementById('chkExpLock');
+        if (lockChk) lockChk.onchange = function () { exportState.lockEnabled = lockChk.checked; renderExportTab(); };
+        const lockPassIn = document.getElementById('expLockPassInput');
+        if (lockPassIn) lockPassIn.oninput = function () { exportState.lockPassword = lockPassIn.value; };
+        const toggleLockBtn = document.getElementById('btnToggleExpLockPass');
+        if (toggleLockBtn) toggleLockBtn.onclick = function () { exportState.showLockPass = !exportState.showLockPass; renderExportTab(); };
+
+        const getLockPwOrWarn = function () {
+          if (!exportState.lockEnabled) return '';
+          const pw = String(exportState.lockPassword || '').trim();
+          if (!pw) { toast(t('expLockNeedPass'), 'error'); const el = document.getElementById('expLockPassInput'); if (el) el.focus(); return null; }
+          return pw;
+        };
+
+        const exportLockedVault = async function (fmtLabel, origName, origMime, contentStr, pw) {
+          const env = await C.encryptBackup({ content: contentStr, fileName: origName, mime: origMime }, pw, []);
+          const html = C.buildEncryptedHtmlVault(env, origName, origMime, state.settings.appName + ' · ' + fmtLabel, lang);
+          const outName = origName + '.locked.html';
+          downloadBlob(html, outName, 'text/html;charset=utf-8');
+          const bytesLen = new TextEncoder().encode(html).length;
+          recordExportHistory(fmtLabel + ' (Locked)', outName, sorted, eCols, expOpts, true, bytesLen);
+          pushAudit('EXPORT_' + fmtLabel + '_LOCKED', null, { count: sorted.length, file: outName });
+          persist();
+          renderExportTab();
+          toast(t('expLockVaultDone'), 'success');
+        };
+
         bindColPicker(sec, 'export', renderExportTab);
         bindJumpCoords(sec);
         sec.querySelectorAll('[data-esrc]').forEach(function (b) {
           b.onclick = function () { exportState.source = b.getAttribute('data-esrc'); exportState.page = 1; renderExportTab(); };
         });
-        document.getElementById('btnPrintPdf').onclick = function () { window.print(); };
-        document.getElementById('btnExpXlsx').onclick = function () {
+
+        document.getElementById('btnPrintPdf').onclick = function () {
+          const pw = getLockPwOrWarn();
+          if (pw === null) return;
+          if (pw) {
+            toast(t('expLockPdfCreating'), 'info');
+            setTimeout(function () {
+              try {
+                const pdfBytes = renderReportToEncryptedPdf(sorted, eCols, expOpts, pw);
+                const fname = 'fintrack-export-' + todayISO() + '.locked.pdf';
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = fname;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+                recordExportHistory('PDF', fname, sorted, eCols, expOpts, true, pdfBytes.length);
+                pushAudit('EXPORT_PDF_LOCKED', null, { count: sorted.length, file: fname, bytes: pdfBytes.length });
+                persist();
+                renderExportTab();
+                toast(t('expLockPdfDone'), 'success');
+              } catch (err) {
+                toast('PDF error: ' + err.message, 'error');
+              }
+            }, 30);
+            return;
+          }
+          recordExportHistory('PDF', 'fintrack-print-' + todayISO() + '.pdf', sorted, eCols, expOpts, false, 0);
+          pushAudit('EXPORT_PDF_PRINT', null, { count: sorted.length });
+          persist();
+          window.print();
+          renderExportTab();
+        };
+
+        document.getElementById('btnExpXlsx').onclick = async function () {
+          const pw = getLockPwOrWarn();
+          if (pw === null) return;
           const ccExp = getCustomColors();
           const xml = C.generateSpreadsheetML(sorted, state.settings.appName, eCols, {
             headerBg: ccExp.exportHeaderBg,
@@ -7174,25 +8633,88 @@
             showTotals: expOpts.showTotals,
             showGeneratedAt: expOpts.showGeneratedAt
           });
-          downloadBlob(xml, 'fintrack-export-' + todayISO() + '.xlsx', 'application/vnd.ms-excel;charset=utf-8');
-          pushAudit('EXPORT_XLSX', null, { count: sorted.length }); persist();
+          const fname = 'fintrack-export-' + todayISO() + '.xlsx';
+          if (pw) { await exportLockedVault('XLSX', fname, 'application/vnd.ms-excel;charset=utf-8', xml, pw); return; }
+          downloadBlob(xml, fname, 'application/vnd.ms-excel;charset=utf-8');
+          recordExportHistory('XLSX', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(xml).length);
+          pushAudit('EXPORT_XLSX', null, { count: sorted.length }); persist(); renderExportTab();
         };
-        document.getElementById('btnExpCsv').onclick = function () {
-          downloadBlob(C.generateCsv(sorted, eCols), 'fintrack-export-' + todayISO() + '.csv', 'text/csv;charset=utf-8');
-          pushAudit('EXPORT_CSV', null, { count: sorted.length }); persist();
+
+        document.getElementById('btnExpCsv').onclick = async function () {
+          const pw = getLockPwOrWarn();
+          if (pw === null) return;
+          const csv = C.generateCsv(sorted, eCols);
+          const fname = 'fintrack-export-' + todayISO() + '.csv';
+          if (pw) { await exportLockedVault('CSV', fname, 'text/csv;charset=utf-8', csv, pw); return; }
+          downloadBlob(csv, fname, 'text/csv;charset=utf-8');
+          recordExportHistory('CSV', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(csv).length);
+          pushAudit('EXPORT_CSV', null, { count: sorted.length }); persist(); renderExportTab();
         };
-        document.getElementById('btnExpJson').onclick = function () {
-          downloadBlob(jsonStr, 'fintrack-export-' + todayISO() + '.json', 'application/json;charset=utf-8');
-          pushAudit('EXPORT_JSON', null, { count: sorted.length }); persist();
+
+        document.getElementById('btnExpJson').onclick = async function () {
+          const pw = getLockPwOrWarn();
+          if (pw === null) return;
+          const fname = 'fintrack-export-' + todayISO() + '.json';
+          if (pw) { await exportLockedVault('JSON', fname, 'application/json;charset=utf-8', jsonStr, pw); return; }
+          downloadBlob(jsonStr, fname, 'application/json;charset=utf-8');
+          recordExportHistory('JSON', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(jsonStr).length);
+          pushAudit('EXPORT_JSON', null, { count: sorted.length }); persist(); renderExportTab();
         };
+
         document.getElementById('btnCopyJson').onclick = function () {
-          if (navigator.clipboard) navigator.clipboard.writeText(jsonStr).then(function () { toast('JSON copied', 'success'); });
+          if (navigator.clipboard) navigator.clipboard.writeText(jsonStr).then(function () {
+            recordExportHistory('JSON_COPY', '(clipboard)', sorted, eCols, expOpts, false, new TextEncoder().encode(jsonStr).length);
+            pushAudit('EXPORT_JSON_COPY', null, { count: sorted.length });
+            persist();
+            renderExportTab();
+            toast('JSON copied', 'success');
+          });
         };
+
+        const hsIn = document.getElementById('expHistSearch');
+        if (hsIn) hsIn.oninput = function () {
+          const pos = hsIn.selectionStart;
+          exportState.histQuery = hsIn.value;
+          exportState.histPage = 1;
+          renderExportTab();
+          const n = document.getElementById('expHistSearch');
+          if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
+        };
+        const clrH = document.getElementById('btnClearExpHist');
+        if (clrH) clrH.onclick = function () {
+          confirmDialog(t('expHistConfirmClear'), function () {
+            state.exportHistory = [];
+            exportState.histPage = 1;
+            pushAudit('EXPORT_HISTORY_CLEAR', null, {});
+            persist();
+            renderExportTab();
+          });
+        };
+        sec.querySelectorAll('[data-exp-hist-view]').forEach(function (b) {
+          b.onclick = function () {
+            const rec = state.exportHistory.find(function (h) { return h && h.id === b.getAttribute('data-exp-hist-view'); });
+            openExportHistoryDetailModal(rec);
+          };
+        });
+        sec.querySelectorAll('[data-exp-hist-del]').forEach(function (b) {
+          b.onclick = function () {
+            const id = b.getAttribute('data-exp-hist-del');
+            state.exportHistory = state.exportHistory.filter(function (h) { return h && h.id !== id; });
+            persist();
+            renderExportTab();
+          };
+        });
+
         bindPager(sec, function (upd) {
           if (upd.page !== undefined) exportState.page = upd.page;
           if (upd.pageSize !== undefined) exportState.pageSize = upd.pageSize;
           renderExportTab();
-        });
+        }, 'exp');
+        bindPager(sec, function (upd) {
+          if (upd.page !== undefined) exportState.histPage = upd.page;
+          if (upd.pageSize !== undefined) exportState.histPageSize = upd.pageSize;
+          renderExportTab();
+        }, 'expHist');
       }
 
       // TAB 5: AUDIT LOG
@@ -7832,6 +9354,8 @@
         state.transactions = mergedTxs;
         if (Array.isArray(remoteData.users) && remoteData.users.length > 0) state.users = remoteData.users;
         if (Array.isArray(remoteData.auditLogs)) state.auditLogs = remoteData.auditLogs;
+        if (Array.isArray(remoteData.favorites)) state.favorites = remoteData.favorites.map(function (f) { return C.normalizeFavoriteItem(f); });
+        if (Array.isArray(remoteData.exportHistory)) state.exportHistory = remoteData.exportHistory;
         if (remoteData.settings && typeof remoteData.settings === 'object') {
           state.settings = Object.assign({}, DEFAULT_SETTINGS, remoteData.settings, {
             geminiApiKey: localKey,
@@ -9031,7 +10555,7 @@
 
         document.getElementById('btnExportBackup').onclick = async function () {
           const pass = document.getElementById('backupPass').value;
-          const payload = { version: 1, settings: Object.assign({}, state.settings, { geminiApiKey: '', googleMapsApiKey: '' }), users: state.users, transactions: state.transactions, auditLogs: state.auditLogs };
+          const payload = { version: 1, settings: Object.assign({}, state.settings, { geminiApiKey: '', googleMapsApiKey: '' }), users: state.users, transactions: state.transactions, auditLogs: state.auditLogs, favorites: state.favorites || [], exportHistory: state.exportHistory || [] };
           try {
             let outObj;
             if (pass) {
@@ -9067,6 +10591,8 @@
             state.users = C.normalizeUserIds(data.users);
             if (data.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings, { geminiApiKey: state.settings.geminiApiKey, googleMapsApiKey: state.settings.googleMapsApiKey });
             if (Array.isArray(data.auditLogs)) state.auditLogs = data.auditLogs;
+            if (Array.isArray(data.favorites)) state.favorites = data.favorites.map(function (f) { return C.normalizeFavoriteItem(f); });
+            if (Array.isArray(data.exportHistory)) state.exportHistory = data.exportHistory;
             pushAudit('BACKUP_RESTORE', null, { txCount: state.transactions.length, encrypted: obj.format === 'fintrack-encrypted-v1' });
             persist();
             renderChrome();
@@ -9409,6 +10935,8 @@
             state.settings.shortcuts = Object.assign({}, DEFAULT_SETTINGS.shortcuts, state.settings.shortcuts || {});
             if (!Array.isArray(state.transactions)) state.transactions = [];
             if (!Array.isArray(state.auditLogs)) state.auditLogs = [];
+            if (!Array.isArray(state.favorites)) state.favorites = [];
+            if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
             if (!Array.isArray(state.users)) state.users = [];
             state.users = C.normalizeUserIds(state.users);
             if (!state.updatedAt) state.updatedAt = new Date().toISOString();
