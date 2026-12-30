@@ -875,3 +875,14 @@ test('buildItemSuggestions ranks exact matches and frequency, separates distinct
   assert.equal(all.length, 3);
   assert.equal(all[0].count, 2);
 });
+
+test('formatByteSize formats bytes, KB, MB, and GB cleanly with edge cases', () => {
+  assert.equal(C.formatByteSize(0), '0 B');
+  assert.equal(C.formatByteSize(-10), '0 B');
+  assert.equal(C.formatByteSize(512), '512 B');
+  assert.equal(C.formatByteSize(1024), '1.00 KB');
+  assert.equal(C.formatByteSize(5 * 1024 * 1024), '5.00 MB');
+  assert.equal(C.formatByteSize(2.5 * 1024 * 1024 * 1024), '2.50 GB');
+  assert.equal(C.formatByteSize('bad'), '0 B');
+});
+
