@@ -1280,7 +1280,6 @@
             <span class="drive-dot" id="driveSessionDot" aria-hidden="true"></span>
             <span id="driveSessionLabel">Drive</span>
           </button>
-          <div class="palette-swatches" id="appPaletteSwatches" aria-label="Color palette"></div>
         </div>
       </div>
     </div>
@@ -1299,7 +1298,8 @@
       <section id="tab-export" class="tab-panel hidden" role="tabpanel"></section>
       <section id="tab-audit" class="tab-panel hidden" role="tabpanel"></section>
       <section id="tab-users" class="tab-panel hidden" role="tabpanel"></section>
-      <section id="tab-appearance" class="tab-panel hidden" role="tabpanel"></section>
+      <section id="tab-drive" class="tab-panel hidden" role="tabpanel"></section>
+      <section id="tab-backup" class="tab-panel hidden" role="tabpanel"></section>
       <section id="tab-settings" class="tab-panel hidden" role="tabpanel"></section>
     </main>
 
@@ -3159,7 +3159,17 @@
         buildItemSuggestions: buildItemSuggestions,
         normalizeClockConfig: normalizeClockConfig,
         normalizeStickyRows: normalizeStickyRows,
-        computeStickyOffsets: computeStickyOffsets
+        computeStickyOffsets: computeStickyOffsets,
+        formatByteSize: function formatByteSize(bytes) {
+          const n = Number(bytes);
+          if (!isFinite(n) || n <= 0) return '0 B';
+          if (n < 1024) return Math.round(n) + ' B';
+          const units = ['KB', 'MB', 'GB', 'TB'];
+          let val = n / 1024;
+          let i = 0;
+          while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+          return val.toFixed(2) + ' ' + units[i];
+        }
       };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* @core-end */
@@ -3255,8 +3265,9 @@
             export: 'พิมพ์ & ส่งออก',
             audit: 'ประวัติ Audit Log',
             users: 'บัญชีและสิทธิ์',
-            appearance: 'ธีม & ฟอนต์',
-            settings: 'สำรอง & ตั้งค่า'
+            drive: 'ซิงค์ Google Drive',
+            backup: 'สำรอง & กู้คืน',
+            settings: 'ตั้งค่า'
           },
           income: 'รายรับ', expense: 'รายจ่าย', net: 'คงเหลือสุทธิ', totalItems: 'รายการ',
           thb: 'บาท', category: 'หมวดหมู่', amount: 'จำนวนเงิน (บาท)', itemTitle: 'ชื่อรายการ',
@@ -3329,7 +3340,13 @@
           driveAutoSyncLabel: 'ซิงค์ขึ้น Google Drive อัตโนมัติทุกครั้งที่บันทึก / แก้ไข / ลบ',
           drivePullBtn: 'โหลดจาก Drive',
           drivePushBtn: 'บันทึกขึ้น Drive ทันที',
-          driveLastSync: 'ซิงค์ล่าสุด',
+          driveLastSync: 'ซิงค์ข้อมูลล่าสุด',
+          driveDataSize: 'ขนาด',
+          driveNeverSynced: 'ยังไม่เคยซิงค์',
+          mapsSettingsTitle: 'ตั้งค่า Google Maps',
+          mapsSettingsDesc: 'กำหนดความสูงแผนที่เริ่มต้น การกระทำเมื่อคลิกพิกัด Lat / Lng และ Google Maps API Key แยกจากการตั้งค่าระบบทั่วไป',
+          mapsSaveBtn: 'บันทึกการตั้งค่า Google Maps',
+          mapsSavedToast: 'บันทึกการตั้งค่า Google Maps แล้ว',
           driveStatusDisconnected: 'ยังไม่เชื่อมต่อ Google Drive (ข้อมูลเก็บในเครื่อง)',
           driveStatusConnecting: 'กำลังขอสิทธิ์จาก Google...',
           driveStatusSyncing: 'กำลังซิงค์ข้อมูลกับ Google Drive...',
@@ -3503,8 +3520,9 @@
             export: 'Print & Export',
             audit: 'Audit Log',
             users: 'Users & RBAC',
-            appearance: 'Appearance & Fonts',
-            settings: 'Backup & Settings'
+            drive: 'Google Drive Sync',
+            backup: 'Backup & Restore',
+            settings: 'Settings'
           },
           income: 'Income', expense: 'Expense', net: 'Net Balance', totalItems: 'entries',
           thb: 'THB', category: 'Category', amount: 'Amount (THB)', itemTitle: 'Item Name',
@@ -3578,6 +3596,12 @@
           drivePullBtn: 'Pull from Drive',
           drivePushBtn: 'Push to Drive Now',
           driveLastSync: 'Last synced',
+          driveDataSize: 'Size',
+          driveNeverSynced: 'Not synced yet',
+          mapsSettingsTitle: 'Google Maps Settings',
+          mapsSettingsDesc: 'Configure default map height, Lat / Lng click behavior, and local Google Maps API Key separately from system settings.',
+          mapsSaveBtn: 'Save Google Maps Settings',
+          mapsSavedToast: 'Google Maps settings saved',
           driveStatusDisconnected: 'Not connected to Google Drive (local storage only)',
           driveStatusConnecting: 'Requesting Google permission...',
           driveStatusSyncing: 'Syncing with Google Drive...',
@@ -4331,7 +4355,8 @@
           export: cc.pageBgExport,
           audit: cc.pageBgAudit,
           users: cc.pageBgUsers,
-          appearance: cc.pageBgSettings,
+          drive: cc.pageBgSettings,
+          backup: cc.pageBgSettings,
           settings: cc.pageBgSettings
         };
         Object.keys(bgMap).forEach(function (tk) {
@@ -4445,7 +4470,6 @@
         applyTheme();
         const lang = state.settings.lang;
         renderPaletteSwatches('loginPaletteSwatches');
-        renderPaletteSwatches('appPaletteSwatches');
         renderThemeSelect('loginThemeSelect');
         renderThemeSelect('topbarThemeSelect');
 
@@ -4470,7 +4494,7 @@
         document.getElementById('btnRedo').textContent = t('redo');
         document.getElementById('btnLogout').textContent = t('logout');
 
-        const tabOrder = ['transactions', 'analytics', 'search', 'export', 'audit', 'users', 'appearance', 'settings'];
+        const tabOrder = ['transactions', 'analytics', 'search', 'export', 'audit', 'users', 'drive', 'backup', 'settings'];
         const tabsDict = I18N[lang].tabs;
         document.getElementById('mainTabs').innerHTML = tabOrder.map(function (id) {
           const active = activeTab === id ? ' active' : '';
@@ -4646,7 +4670,11 @@
           renderTimezoneClocks();
         };
         if (cfgBtn) cfgBtn.onclick = function () {
-          if (session) switchTab('appearance');
+          if (session) {
+            switchTab('settings');
+            const el = document.getElementById('tzStudioPanel');
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         };
       }
 
@@ -4853,7 +4881,8 @@
         else if (activeTab === 'export') renderExportTab();
         else if (activeTab === 'audit') renderAuditTab();
         else if (activeTab === 'users') renderUsersTab();
-        else if (activeTab === 'appearance') renderAppearanceTab();
+        else if (activeTab === 'drive') renderDriveTab();
+        else if (activeTab === 'backup') renderBackupTab();
         else if (activeTab === 'settings') renderSettingsTab();
       }
 
@@ -7095,10 +7124,29 @@
             renderPager('exp', pInfo) +
           '</div>' +
           '<div class="panel no-print">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('exportOptionsTitle')) + '</h3></div>' +
+            '<div class="form-grid">' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
+              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="panel no-print">' +
             '<div class="panel-head"><h3 class="panel-title">JSON Preview</h3></div>' +
             '<textarea class="textarea code-pre" readonly id="exportJsonBox" style="min-height:180px;">' + C.escapeHtml(jsonStr) + '</textarea>' +
           '</div>';
 
+        sec.querySelectorAll('[data-exp-opt]').forEach(function (chk) {
+          chk.onchange = function () {
+            if (!state.settings.exportOptions || typeof state.settings.exportOptions !== 'object') {
+              state.settings.exportOptions = { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
+            }
+            state.settings.exportOptions[chk.getAttribute('data-exp-opt')] = chk.checked;
+            persist();
+            renderExportTab();
+          };
+        });
         bindColPicker(sec, 'export', renderExportTab);
         bindJumpCoords(sec);
         sec.querySelectorAll('[data-esrc]').forEach(function (b) {
@@ -7478,12 +7526,22 @@
         expiresAt: 0,
         status: 'disconnected', // disconnected | connecting | syncing | synced | pending | expired | error
         lastSyncedAt: null,
+        lastSyncSizeBytes: 0,
         lastError: null,
         dbFileId: null,
         folderCache: {},
         timer: null,
         busy: false
       };
+
+      function estimateDrivePayloadBytes() {
+        try {
+          const payload = C.buildDriveDbPayload(state);
+          return new TextEncoder().encode(JSON.stringify(payload, null, 2)).length;
+        } catch (_) {
+          return 0;
+        }
+      }
 
       function saveDriveSession(autoConnected) {
         if (!state || !state.settings || state.settings.drivePersistMode === 'memory_only') {
@@ -7496,6 +7554,7 @@
             expiresAt: driveSync.expiresAt || 0,
             connectedAt: driveSync.connectedAt || Date.now(),
             lastSyncedAt: driveSync.lastSyncedAt || null,
+            lastSyncSizeBytes: Number(driveSync.lastSyncSizeBytes || 0),
             dbFileId: driveSync.dbFileId || null,
             autoConnected: autoConnected !== undefined ? Boolean(autoConnected) : Boolean(driveSync.autoConnected)
           }));
@@ -7524,6 +7583,7 @@
         try { saved = JSON.parse(localStorage.getItem(DRIVE_SESSION_KEY) || 'null'); } catch (_) {}
         if (!saved) return;
         driveSync.lastSyncedAt = saved.lastSyncedAt || null;
+        driveSync.lastSyncSizeBytes = Number(saved.lastSyncSizeBytes || 0);
         driveSync.dbFileId = saved.dbFileId || null;
         driveSync.connectedAt = saved.connectedAt || 0;
         driveSync.autoConnected = Boolean(saved.autoConnected);
@@ -7571,12 +7631,18 @@
           const parts = [];
           if (driveSync.token && driveSync.expiresAt > Date.now()) {
             const minLeft = Math.max(1, Math.round((driveSync.expiresAt - Date.now()) / 60000));
-            parts.push(t('driveTokenLeft').replace('{min}', String(minLeft)));
+            parts.push(C.escapeHtml(t('driveTokenLeft').replace('{min}', String(minLeft))));
+          }
+          const sizeBytes = driveSync.lastSyncSizeBytes > 0 ? driveSync.lastSyncSizeBytes : estimateDrivePayloadBytes();
+          if (sizeBytes > 0) {
+            parts.push(C.escapeHtml(t('driveDataSize') + ' ' + C.formatByteSize(sizeBytes)));
           }
           if (driveSync.lastSyncedAt) {
-            parts.push(t('driveLastSync') + ': ' + C.formatDateTime(driveSync.lastSyncedAt, state.settings.lang, state.settings.timezone));
+            parts.push(C.escapeHtml(t('driveLastSync') + ' ') + renderFormattedDateTimeHtml(driveSync.lastSyncedAt, 'driveSync'));
+          } else {
+            parts.push(C.escapeHtml(t('driveNeverSynced')));
           }
-          box.innerHTML = '<span>' + C.escapeHtml(msg) + '</span>' + (parts.length ? '<span class="tabular" style="font-size:12px;">' + C.escapeHtml(parts.join(' · ')) + '</span>' : '');
+          box.innerHTML = '<span>' + C.escapeHtml(msg) + '</span>' + (parts.length ? '<span class="tabular" id="driveSyncMetaText" style="font-size:12px;">' + parts.join(' · ') + '</span>' : '');
         }
         const connBtn = document.getElementById('btnDriveConnect');
         const disBtn = document.getElementById('btnDriveDisconnect');
@@ -7659,7 +7725,7 @@
 
       async function findDriveDbFile(dbFolderId) {
         const q = "name = '" + DRIVE_DB_NAME + "' and '" + dbFolderId + "' in parents and trashed = false";
-        const resp = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=files(id,name,modifiedTime)&q=' + encodeURIComponent(q), {});
+        const resp = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=files(id,name,modifiedTime,size)&q=' + encodeURIComponent(q), {});
         if (!resp.ok) throw new Error('DB lookup failed (' + resp.status + ')');
         const data = await resp.json();
         return (data.files && data.files[0]) || null;
@@ -7721,8 +7787,8 @@
             : { name: DRIVE_DB_NAME, parents: [dbFolderId] };
           const body = buildMultipartBody(metadata, jsonBytes, 'application/json', boundary);
           const url = existing
-            ? 'https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(existing.id) + '?uploadType=multipart&fields=id,modifiedTime'
-            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime';
+            ? 'https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(existing.id) + '?uploadType=multipart&fields=id,modifiedTime,size'
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime,size';
           const resp = await driveFetch(url, {
             method: existing ? 'PATCH' : 'POST',
             headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
@@ -7731,12 +7797,14 @@
           if (!resp.ok) throw new Error('DB upload failed (' + resp.status + ')');
           const result = await resp.json();
           driveSync.dbFileId = result.id;
+          driveSync.lastSyncSizeBytes = Number(result.size || jsonBytes.byteLength || 0);
           driveSync.lastSyncedAt = new Date().toISOString();
           driveSync.status = 'synced';
           driveSync.busy = false;
+          saveDriveSession();
           updateDriveStatusUi();
           if (manual) toast(t('drivePushedOk').replace('{files}', String(uploadedFiles)), 'success');
-          if (activeTab === 'settings') renderSettingsTab();
+          if (activeTab === 'drive') renderDriveTab();
           return true;
         } catch (err) {
           driveSync.busy = false;
@@ -7823,7 +7891,9 @@
           driveSync.dbFileId = dbFile.id;
           const resp = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(dbFile.id) + '?alt=media', {});
           if (!resp.ok) throw new Error('DB download failed (' + resp.status + ')');
-          const remoteData = await resp.json();
+          const rawText = await resp.text();
+          driveSync.lastSyncSizeBytes = Number(dbFile.size || new TextEncoder().encode(rawText).length || 0);
+          const remoteData = JSON.parse(rawText);
           const conflict = C.resolveDriveConflict(state, remoteData);
           driveSync.busy = false;
           if (conflict.status === 'no_remote') {
@@ -7831,6 +7901,7 @@
           } else if (conflict.status === 'same') {
             driveSync.lastSyncedAt = new Date().toISOString();
             driveSync.status = 'synced';
+            saveDriveSession();
             updateDriveStatusUi();
             if (interactive) toast(t('driveStatusSynced'), 'success');
           } else {
@@ -7998,10 +8069,10 @@
           { key: 'analytics', label: I18N[lang].tabs.analytics },
           { key: 'search', label: I18N[lang].tabs.search },
           { key: 'export', label: I18N[lang].tabs.export },
-          { key: 'audit', label: I18N[lang].tabs.audit }
+          { key: 'audit', label: I18N[lang].tabs.audit },
+          { key: 'driveSync', label: isEn ? 'Google Drive Sync Status' : 'สถานะการซิงค์ Google Drive' }
         ];
         const dfMap = s.dateFormats || {};
-        const expOpts = s.exportOptions || { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
         const dayNames = isEn
           ? ['Sun (Red)', 'Mon (Yellow)', 'Tue (Pink)', 'Wed (Green)', 'Thu (Orange)', 'Fri (Blue)', 'Sat (Purple)']
           : ['อาทิตย์ (แดง)', 'จันทร์ (เหลือง)', 'อังคาร (ชมพู)', 'พุธ (เขียว)', 'พฤหัสบดี (ส้ม)', 'ศุกร์ (ฟ้า)', 'เสาร์ (ม่วง)'];
@@ -8166,16 +8237,6 @@
               }).join('') +
             '</div>' +
             '<div class="weekday-preview-bar" id="weekdayPreviewBar">' + weekdayPreview + '</div>' +
-          '</div>' +
-
-          '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('exportOptionsTitle')) + '</h3></div>' +
-            '<div class="form-grid">' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
-              '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
-            '</div>' +
           '</div>';
       }
 
@@ -8198,7 +8259,7 @@
           state.settings.themePreset = '';
           persist();
           applyTheme();
-          if (rerender) renderAppearanceTab();
+          if (rerender) renderSettingsTab();
           return true;
         };
 
@@ -8217,7 +8278,7 @@
           state.settings.fontFamily = 'custom_local';
           persist();
           applyTheme();
-          renderAppearanceTab();
+          renderSettingsTab();
           toast((lang === 'en' ? 'Applied font: ' : 'ใช้งานฟอนต์: ') + nm, 'success');
         };
         const browseFontsBtn = document.getElementById('btnBrowseLocalFonts');
@@ -8254,7 +8315,7 @@
             loadedCustomFontKey = '';
             persist();
             applyTheme();
-            renderAppearanceTab();
+            renderSettingsTab();
             toast((lang === 'en' ? 'Uploaded font: ' : 'อัปโหลดและใช้งานฟอนต์: ') + file.name, 'success');
           };
           reader.readAsDataURL(file);
@@ -8267,7 +8328,7 @@
           loadedCustomFontKey = '';
           persist();
           applyTheme();
-          renderAppearanceTab();
+          renderSettingsTab();
           toast(lang === 'en' ? 'Reset to default font' : 'กลับไปใช้ฟอนต์เริ่มต้นแล้ว', 'success');
         };
 
@@ -8281,7 +8342,7 @@
             });
             persist();
             applyTheme();
-            renderAppearanceTab();
+            renderSettingsTab();
             toast((lang === 'en' ? 'Applied palette: ' : 'ใช้ชุดสีแล้ว: ') + (lang === 'en' ? p.nameEn : p.nameTh), 'success');
           };
         });
@@ -8292,7 +8353,7 @@
           state.settings.customColors = Object.assign({}, DEFAULT_CUSTOM_COLORS, { weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS) });
           persist();
           applyTheme();
-          renderAppearanceTab();
+          renderSettingsTab();
           toast(t('colorResetDone'), 'success');
         };
 
@@ -8326,32 +8387,24 @@
           btn.onclick = function () {
             const k = btn.getAttribute('data-wd-clr');
             state.settings.customColors.weekdays[k] = DEFAULT_WEEKDAY_COLORS[k];
-            persist(); applyTheme(); renderAppearanceTab();
+            persist(); applyTheme(); renderSettingsTab();
           };
         });
 
         const dfSel = document.getElementById('setDateFmtDefault');
-        if (dfSel) dfSel.onchange = function () { state.settings.dateFormatDefault = dfSel.value; persist(); renderAppearanceTab(); };
+        if (dfSel) dfSel.onchange = function () { state.settings.dateFormatDefault = dfSel.value; persist(); updateDriveStatusUi(); renderSettingsTab(); };
         const tfSel = document.getElementById('setTimeFmt');
-        if (tfSel) tfSel.onchange = function () { state.settings.timeFormat = tfSel.value; persist(); };
+        if (tfSel) tfSel.onchange = function () { state.settings.timeFormat = tfSel.value; persist(); updateDriveStatusUi(); };
         const wsSel = document.getElementById('setWeekStart');
-        if (wsSel) wsSel.onchange = function () { state.settings.weekStart = wsSel.value === 'monday' ? 'monday' : 'sunday'; persist(); renderAppearanceTab(); };
+        if (wsSel) wsSel.onchange = function () { state.settings.weekStart = wsSel.value === 'monday' ? 'monday' : 'sunday'; persist(); renderSettingsTab(); };
         const wdChk = document.getElementById('chkColorizeWeekdays');
-        if (wdChk) wdChk.onchange = function () { state.settings.colorizeWeekdays = wdChk.checked; persist(); };
+        if (wdChk) wdChk.onchange = function () { state.settings.colorizeWeekdays = wdChk.checked; persist(); updateDriveStatusUi(); renderTimezoneClocks(); };
         sec.querySelectorAll('[data-date-tab]').forEach(function (sel) {
           sel.onchange = function () {
             if (!state.settings.dateFormats || typeof state.settings.dateFormats !== 'object') state.settings.dateFormats = {};
             state.settings.dateFormats[sel.getAttribute('data-date-tab')] = sel.value;
             persist();
-          };
-        });
-        sec.querySelectorAll('[data-exp-opt]').forEach(function (chk) {
-          chk.onchange = function () {
-            if (!state.settings.exportOptions || typeof state.settings.exportOptions !== 'object') {
-              state.settings.exportOptions = { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
-            }
-            state.settings.exportOptions[chk.getAttribute('data-exp-opt')] = chk.checked;
-            persist();
+            if (sel.getAttribute('data-date-tab') === 'driveSync') updateDriveStatusUi();
           };
         });
       }
@@ -8568,7 +8621,7 @@
           persist();
           renderTimezoneClocks();
           applyStickyRows();
-          if (rerender) renderAppearanceTab();
+          if (rerender) renderSettingsTab();
         };
 
         const makeItem = function (tz, label, region, slot) {
@@ -8847,34 +8900,16 @@
           state.settings.stickyRows = Object.assign({}, DEFAULT_STICKY_ROWS);
           persist();
           applyStickyRows();
-          renderAppearanceTab();
+          renderSettingsTab();
           toast(isEn ? 'Reset sticky rows to default' : 'รีเซ็ตการตรึงแถวเป็นค่ามาตรฐานแล้ว', 'success');
         };
       }
 
-      function renderAppearanceTab() {
-        const sec = document.getElementById('tab-appearance');
+      function renderDriveTab() {
+        const sec = document.getElementById('tab-drive');
         if (!sec) return;
         const s = state.settings;
-        const lang = s.lang || 'th';
-        sec.innerHTML = renderStickyRowsStudioHtml(lang) + renderClockStudioHtml(lang) + renderColorAndDateStudioHtml(s, lang);
-        bindClockAndStickyHandlers(sec, lang);
-        bindColorAndDateStudioHandlers(sec, lang);
-        applyTheme();
-      }
-
-      function renderSettingsTab() {
-        const sec = document.getElementById('tab-settings');
-        const s = state.settings;
-        const lang = s.lang || 'th';
-        const manifest = buildDriveManifest();
         const originHint = (window.location && window.location.origin && window.location.origin !== 'null') ? window.location.origin : 'https://<username>.github.io';
-        const manifestHtml = manifest.length === 0
-          ? '<div class="meta-line">No attachments yet.</div>'
-          : manifest.map(function (m) {
-              return '<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border);" class="tabular">' +
-                '<strong>' + C.escapeHtml(m.drivePath) + '</strong> · ' + C.escapeHtml(m.txId) + ' · ' + m.size + ' bytes</div>';
-            }).join('');
         const setupStepsHtml = (t('driveSetupSteps') || []).map(function (line) {
           return '<li>' + line + '</li>';
         }).join('');
@@ -8920,81 +8955,6 @@
               '<ol class="drive-checklist">' + setupStepsHtml + '</ol>' +
               '<div class="meta-line" style="margin-top:6px;">' + C.escapeHtml(t('driveAdminHint')) + '</div>' +
             '</div>' +
-          '</div>' +
-
-          '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('backupTitle')) + '</h3></div>' +
-            '<div class="form-grid" style="margin-bottom:12px;">' +
-              '<div class="col-6"><label class="label" for="backupPass">' + C.escapeHtml(t('backupPass')) + '</label>' +
-                '<input id="backupPass" type="password" class="input" placeholder="' + C.escapeHtml(t('backupPassPlaceholder')) + '" autocomplete="new-password" /></div>' +
-              '<div class="col-6" style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-primary" id="btnExportBackup">' + C.escapeHtml(t('exportBackup')) + '</button>' +
-                '<label class="btn">' + C.escapeHtml(t('restoreBackup')) + '<input type="file" id="restoreFileInput" accept=".json" class="hidden" /></label>' +
-              '</div>' +
-              '<div class="col-12"><label class="label" for="restoreJsonText">' + C.escapeHtml(t('restoreJsonLabel')) + '</label>' +
-                '<textarea id="restoreJsonText" class="textarea code-pre" placeholder="' + C.escapeHtml(t('restoreJsonPlaceholder')) + '"></textarea>' +
-                '<div class="row" style="margin-top:8px;"><button type="button" class="btn btn-sm" id="btnRestoreFromText">' + C.escapeHtml(t('applyRestore')) + '</button></div></div>' +
-            '</div>' +
-            '<hr class="divider" />' +
-            '<div class="label">' + C.escapeHtml(t('manifestTitle')) + ' (' + manifest.length + ')</div>' +
-            '<div style="max-height:140px;overflow-y:auto;margin-bottom:8px;">' + manifestHtml + '</div>' +
-            '<div class="meta-line">' + C.escapeHtml(t('manifestTip')) + '</div>' +
-          '</div>' +
-
-          '<div class="panel">' +
-            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('settingsTitle')) + '</h3></div>' +
-            '<form id="settingsForm" class="form-grid">' +
-              '<div class="col-4"><label class="label" for="setAppName">' + C.escapeHtml(t('appNameLabel')) + '</label><input id="setAppName" class="input" value="' + C.escapeHtml(s.appName) + '" required /></div>' +
-              '<div class="col-4"><label class="label" for="setPalette">' + C.escapeHtml(t('paletteLabel')) + '</label><select id="setPalette" class="select">' +
-                PALETTES.map(function (p) { return '<option value="' + p + '"' + (s.palette === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div>' +
-              '<div class="col-4"><label class="label" for="setTz">' + C.escapeHtml(t('tzLabel')) + '</label><select id="setTz" class="select">' +
-                TIMEZONES.map(function (tz) { return '<option value="' + tz + '"' + (s.timezone === tz ? ' selected' : '') + '>' + tz + '</option>'; }).join('') + '</select></div>' +
-              '<div class="col-6"><label class="label" for="setMapHeight">' + C.escapeHtml(t('mapHeightLabel')) + '</label>' +
-                '<input id="setMapHeight" type="number" min="120" max="2400" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
-                '<div class="map-preset-chips">' +
-                  MAP_HEIGHT_PRESETS.map(function (p) {
-                    const active = C.clampMapHeight(s.mapHeight) === p.value ? ' btn-primary' : '';
-                    return '<button type="button" class="btn btn-xs' + active + '" data-map-preset="' + p.value + '">' + C.escapeHtml(lang === 'en' ? p.labelEn : p.labelTh) + ' ' + p.value + 'px</button>';
-                  }).join('') +
-                '</div>' +
-                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapHeightHint')) + '</div></div>' +
-              '<div class="col-6"><label class="label" for="setCoordClickAction">' + C.escapeHtml(t('coordClickLabel')) + '</label>' +
-                '<select id="setCoordClickAction" class="select">' +
-                  '<option value="new_tab"' + ((s.coordClickAction || 'new_tab') === 'new_tab' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickNewTab')) + '</option>' +
-                  '<option value="in_app_map"' + (s.coordClickAction === 'in_app_map' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickInApp')) + '</option>' +
-                '</select></div>' +
-              '<div class="col-12"><label class="label" for="setMapsApiKey">' + C.escapeHtml(t('mapsApiKeyLabel')) + '</label>' +
-                '<div class="row" style="flex-wrap:nowrap;">' +
-                  '<input id="setMapsApiKey" type="password" class="input" value="' + C.escapeHtml(s.googleMapsApiKey || '') + '" placeholder="AIza..." autocomplete="off" />' +
-                  '<button type="button" class="btn btn-sm" id="btnToggleMapsKey">' + C.escapeHtml(t('showKey')) + '</button>' +
-                '</div>' +
-                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapsApiKeyHint')) + ' · <a class="link-btn" href="https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys?utm_campaign=gmp_mcp_codeassist_v1_aistudio" target="_blank" rel="noopener noreferrer">Restrict API Key Guide</a></div></div>' +
-              '<div class="col-12"><label class="label" for="setApiKey">' + C.escapeHtml(t('apiKeyLabel')) + '</label>' +
-                '<div class="row" style="flex-wrap:nowrap;">' +
-                  '<input id="setApiKey" type="password" class="input" value="' + C.escapeHtml(s.geminiApiKey || '') + '" autocomplete="off" />' +
-                  '<button type="button" class="btn btn-sm" id="btnToggleKey">' + C.escapeHtml(t('showKey')) + '</button>' +
-                '</div></div>' +
-              '<div class="col-12"><div class="label">' + C.escapeHtml(t('shortcutsLabel')) + '</div>' +
-                '<div class="form-grid">' +
-                  ['undo', 'redo', 'newEntry', 'search'].map(function (k) {
-                    const scId = 'sc_' + k;
-                    const scLbl = (t('scLabels') && t('scLabels')[k]) || k;
-                    return '<div class="col-3"><label class="label" for="' + scId + '" style="font-size:11.5px;">' + C.escapeHtml(scLbl) + '</label>' +
-                      '<input id="' + scId + '" class="input tabular shortcut-cap" data-sc="' + k + '" readonly value="' + C.escapeHtml(s.shortcuts[k] || '') + '" /></div>';
-                  }).join('') +
-                '</div></div>' +
-              '<div class="col-12 between" style="margin-top:8px;">' +
-                '<button type="button" class="btn btn-danger" id="btnResetAll">' + C.escapeHtml(t('resetDefaults')) + '</button>' +
-                '<button type="submit" class="btn btn-primary" id="btnSaveSettings">' + C.escapeHtml(t('saveSettings')) + '</button>' +
-              '</div>' +
-            '</form>' +
-          '</div>' +
-          '<div class="panel">' +
-            '<div class="between" style="gap:10px;flex-wrap:wrap;">' +
-              '<div><h3 class="panel-title" style="margin:0;">' + C.escapeHtml(I18N[lang].tabs.appearance) + '</h3>' +
-                '<p class="panel-desc" style="margin:2px 0 0;">' + C.escapeHtml(lang === 'en' ? 'Colors, curated palettes, fonts, local font upload, date formats, and first day of week have been moved to their own clean tab.' : 'การปรับแต่งโทนสี ชุดสีแนะนำ ฟอนต์ ฟอนต์จากเครื่อง รูปแบบวันที่ และวันแรกของสัปดาห์ ถูกแยกไปยังแท็บเฉพาะเพื่อความสบายตา') + '</p></div>' +
-              '<button type="button" class="btn btn-primary" id="btnJumpAppearance">' + C.escapeHtml(I18N[lang].tabs.appearance) + ' →</button>' +
-            '</div>' +
           '</div>';
 
         updateDriveStatusUi();
@@ -9029,6 +8989,38 @@
           }
           toast('Drive persistence updated', 'success');
         };
+      }
+
+      function renderBackupTab() {
+        const sec = document.getElementById('tab-backup');
+        if (!sec) return;
+        const manifest = buildDriveManifest();
+        const manifestHtml = manifest.length === 0
+          ? '<div class="meta-line">No attachments yet.</div>'
+          : manifest.map(function (m) {
+              return '<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border);" class="tabular">' +
+                '<strong>' + C.escapeHtml(m.drivePath) + '</strong> · ' + C.escapeHtml(m.txId) + ' · ' + m.size + ' bytes</div>';
+            }).join('');
+
+        sec.innerHTML =
+          '<div class="panel" id="backupCryptoPanel">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('backupTitle')) + '</h3></div>' +
+            '<div class="form-grid" style="margin-bottom:12px;">' +
+              '<div class="col-6"><label class="label" for="backupPass">' + C.escapeHtml(t('backupPass')) + '</label>' +
+                '<input id="backupPass" type="password" class="input" placeholder="' + C.escapeHtml(t('backupPassPlaceholder')) + '" autocomplete="new-password" /></div>' +
+              '<div class="col-6" style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-primary" id="btnExportBackup">' + C.escapeHtml(t('exportBackup')) + '</button>' +
+                '<label class="btn">' + C.escapeHtml(t('restoreBackup')) + '<input type="file" id="restoreFileInput" accept=".json" class="hidden" /></label>' +
+              '</div>' +
+              '<div class="col-12"><label class="label" for="restoreJsonText">' + C.escapeHtml(t('restoreJsonLabel')) + '</label>' +
+                '<textarea id="restoreJsonText" class="textarea code-pre" placeholder="' + C.escapeHtml(t('restoreJsonPlaceholder')) + '"></textarea>' +
+                '<div class="row" style="margin-top:8px;"><button type="button" class="btn btn-sm" id="btnRestoreFromText">' + C.escapeHtml(t('applyRestore')) + '</button></div></div>' +
+            '</div>' +
+            '<hr class="divider" />' +
+            '<div class="label">' + C.escapeHtml(t('manifestTitle')) + ' (' + manifest.length + ')</div>' +
+            '<div style="max-height:140px;overflow-y:auto;margin-bottom:8px;">' + manifestHtml + '</div>' +
+            '<div class="meta-line">' + C.escapeHtml(t('manifestTip')) + '</div>' +
+          '</div>';
 
         document.getElementById('btnExportBackup').onclick = async function () {
           const pass = document.getElementById('backupPass').value;
@@ -9071,7 +9063,7 @@
             pushAudit('BACKUP_RESTORE', null, { txCount: state.transactions.length, encrypted: obj.format === 'fintrack-encrypted-v1' });
             persist();
             renderChrome();
-            renderSettingsTab();
+            renderBackupTab();
             toast('Backup restored successfully', 'success');
           } catch (err) { toast('Restore failed: ' + err.message, 'error'); }
         }
@@ -9089,6 +9081,79 @@
         document.getElementById('btnRestoreFromText').onclick = function () {
           applyRestoreRaw(document.getElementById('restoreJsonText').value);
         };
+      }
+
+      function renderSettingsTab() {
+        const sec = document.getElementById('tab-settings');
+        if (!sec) return;
+        const s = state.settings;
+        const lang = s.lang || 'th';
+
+        const mapsPanelHtml =
+          '<div class="panel" id="mapsSettingsPanel">' +
+            '<div class="panel-head"><div><h3 class="panel-title">' + C.escapeHtml(t('mapsSettingsTitle')) + '</h3><p class="panel-desc">' + C.escapeHtml(t('mapsSettingsDesc')) + '</p></div></div>' +
+            '<form id="mapsSettingsForm" class="form-grid">' +
+              '<div class="col-6"><label class="label" for="setMapHeight">' + C.escapeHtml(t('mapHeightLabel')) + '</label>' +
+                '<input id="setMapHeight" type="number" min="120" max="2400" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
+                '<div class="map-preset-chips">' +
+                  MAP_HEIGHT_PRESETS.map(function (p) {
+                    const active = C.clampMapHeight(s.mapHeight) === p.value ? ' btn-primary' : '';
+                    return '<button type="button" class="btn btn-xs' + active + '" data-map-preset="' + p.value + '">' + C.escapeHtml(lang === 'en' ? p.labelEn : p.labelTh) + ' ' + p.value + 'px</button>';
+                  }).join('') +
+                '</div>' +
+                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapHeightHint')) + '</div></div>' +
+              '<div class="col-6"><label class="label" for="setCoordClickAction">' + C.escapeHtml(t('coordClickLabel')) + '</label>' +
+                '<select id="setCoordClickAction" class="select">' +
+                  '<option value="new_tab"' + ((s.coordClickAction || 'new_tab') === 'new_tab' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickNewTab')) + '</option>' +
+                  '<option value="in_app_map"' + (s.coordClickAction === 'in_app_map' ? ' selected' : '') + '>' + C.escapeHtml(t('coordClickInApp')) + '</option>' +
+                '</select></div>' +
+              '<div class="col-12"><label class="label" for="setMapsApiKey">' + C.escapeHtml(t('mapsApiKeyLabel')) + '</label>' +
+                '<div class="row" style="flex-wrap:nowrap;">' +
+                  '<input id="setMapsApiKey" type="password" class="input" value="' + C.escapeHtml(s.googleMapsApiKey || '') + '" placeholder="AIza..." autocomplete="off" />' +
+                  '<button type="button" class="btn btn-sm" id="btnToggleMapsKey">' + C.escapeHtml(t('showKey')) + '</button>' +
+                '</div>' +
+                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('mapsApiKeyHint')) + ' · <a class="link-btn" href="https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys?utm_campaign=gmp_mcp_codeassist_v1_aistudio" target="_blank" rel="noopener noreferrer">Restrict API Key Guide</a></div></div>' +
+              '<div class="col-12" style="display:flex;justify-content:flex-end;">' +
+                '<button type="submit" class="btn btn-primary" id="btnSaveMapsSettings">' + C.escapeHtml(t('mapsSaveBtn')) + '</button>' +
+              '</div>' +
+            '</form>' +
+          '</div>';
+
+        const systemPanelHtml =
+          '<div class="panel" id="systemSettingsPanel">' +
+            '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('settingsTitle')) + '</h3></div>' +
+            '<form id="settingsForm" class="form-grid">' +
+              '<div class="col-12"><label class="label" for="setAppName">' + C.escapeHtml(t('appNameLabel')) + '</label><input id="setAppName" class="input" value="' + C.escapeHtml(s.appName) + '" required /></div>' +
+              '<div class="col-12"><label class="label" for="setApiKey">' + C.escapeHtml(t('apiKeyLabel')) + '</label>' +
+                '<div class="row" style="flex-wrap:nowrap;">' +
+                  '<input id="setApiKey" type="password" class="input" value="' + C.escapeHtml(s.geminiApiKey || '') + '" autocomplete="off" />' +
+                  '<button type="button" class="btn btn-sm" id="btnToggleKey">' + C.escapeHtml(t('showKey')) + '</button>' +
+                '</div></div>' +
+              '<div class="col-12"><div class="label">' + C.escapeHtml(t('shortcutsLabel')) + '</div>' +
+                '<div class="form-grid">' +
+                  ['undo', 'redo', 'newEntry', 'search'].map(function (k) {
+                    const scId = 'sc_' + k;
+                    const scLbl = (t('scLabels') && t('scLabels')[k]) || k;
+                    return '<div class="col-3"><label class="label" for="' + scId + '" style="font-size:11.5px;">' + C.escapeHtml(scLbl) + '</label>' +
+                      '<input id="' + scId + '" class="input tabular shortcut-cap" data-sc="' + k + '" readonly value="' + C.escapeHtml(s.shortcuts[k] || '') + '" /></div>';
+                  }).join('') +
+                '</div></div>' +
+              '<div class="col-12 between" style="margin-top:8px;">' +
+                '<button type="button" class="btn btn-danger" id="btnResetAll">' + C.escapeHtml(t('resetDefaults')) + '</button>' +
+                '<button type="submit" class="btn btn-primary" id="btnSaveSettings">' + C.escapeHtml(t('saveSettings')) + '</button>' +
+              '</div>' +
+            '</form>' +
+          '</div>';
+
+        sec.innerHTML =
+          renderStickyRowsStudioHtml(lang) +
+          renderClockStudioHtml(lang) +
+          renderColorAndDateStudioHtml(s, lang) +
+          mapsPanelHtml +
+          systemPanelHtml;
+
+        bindClockAndStickyHandlers(sec, lang);
+        bindColorAndDateStudioHandlers(sec, lang);
 
         document.getElementById('btnToggleMapsKey').onclick = function (e) {
           const inp = document.getElementById('setMapsApiKey');
@@ -9132,22 +9197,13 @@
             toast((lang === 'en' ? 'Map height set to ' : 'ตั้งความสูงแผนที่เป็น ') + val + ' px', 'success');
           };
         });
-        const jumpAppBtn = document.getElementById('btnJumpAppearance');
-        if (jumpAppBtn) jumpAppBtn.onclick = function () { switchTab('appearance'); };
-        document.getElementById('settingsForm').onsubmit = function (e) {
+        document.getElementById('mapsSettingsForm').onsubmit = function (e) {
           e.preventDefault();
           const before = Object.assign({}, state.settings);
           const prevMapsKey = state.settings.googleMapsApiKey || '';
-          state.settings.appName = document.getElementById('setAppName').value.trim() || 'FinTrack Cloud';
-          state.settings.palette = document.getElementById('setPalette').value;
-          state.settings.timezone = document.getElementById('setTz').value;
           state.settings.googleMapsApiKey = document.getElementById('setMapsApiKey').value.trim();
           state.settings.mapHeight = C.clampMapHeight(document.getElementById('setMapHeight').value);
           state.settings.coordClickAction = document.getElementById('setCoordClickAction').value === 'in_app_map' ? 'in_app_map' : 'new_tab';
-          state.settings.geminiApiKey = document.getElementById('setApiKey').value.trim();
-          sec.querySelectorAll('.shortcut-cap').forEach(function (inp) {
-            state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
-          });
           if (state.settings.googleMapsApiKey !== prevMapsKey) {
             gmpState.loadedKey = '';
             gmpState.loadPromise = null;
@@ -9157,11 +9213,24 @@
           }
           pushAudit('SETTINGS_UPDATE', before, state.settings);
           persist();
-          renderChrome();
           renderSettingsTab();
           if (gmpState.map && window.google && google.maps && google.maps.event) {
             try { google.maps.event.trigger(gmpState.map, 'resize'); } catch (_) {}
           }
+          toast(t('mapsSavedToast'), 'success');
+        };
+        document.getElementById('settingsForm').onsubmit = function (e) {
+          e.preventDefault();
+          const before = Object.assign({}, state.settings);
+          state.settings.appName = document.getElementById('setAppName').value.trim() || 'FinTrack Cloud';
+          state.settings.geminiApiKey = document.getElementById('setApiKey').value.trim();
+          sec.querySelectorAll('.shortcut-cap').forEach(function (inp) {
+            state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
+          });
+          pushAudit('SETTINGS_UPDATE', before, state.settings);
+          persist();
+          renderChrome();
+          renderSettingsTab();
           toast(lang === 'en' ? 'Settings saved' : 'บันทึกการตั้งค่าแล้ว', 'success');
         };
         applyTheme();
@@ -9365,7 +9434,8 @@
               prevLogin: restoredSession.prevLogin || matchUser.lastLogin || null,
               lastActiveAt: Date.now()
             };
-            activeTab = restoredSession.activeTab || 'transactions';
+            activeTab = restoredSession.activeTab === 'appearance' ? 'settings' : (restoredSession.activeTab || 'transactions');
+            if (['transactions', 'analytics', 'search', 'export', 'audit', 'users', 'drive', 'backup', 'settings'].indexOf(activeTab) === -1) activeTab = 'transactions';
             saveSessionState();
           } else {
             clearSessionState();
@@ -9385,9 +9455,7 @@
         document.getElementById('loginLangToggle').onclick = toggleLang;
         document.getElementById('topbarLangToggle').onclick = toggleLang;
         document.getElementById('driveSessionBtn').onclick = function () {
-          switchTab('settings');
-          const el = document.getElementById('driveSyncPanel');
-          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          switchTab('drive');
         };
         document.getElementById('btnUndo').onclick = performUndo;
         document.getElementById('btnRedo').onclick = performRedo;
