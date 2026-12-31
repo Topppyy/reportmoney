@@ -1,0 +1,255 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Phase 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isOwner(ownerUid) {
+      return isSignedIn() && request.auth.uid == ownerUid;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function workspaceExists(ownerUid) {
+      return exists(/databases/$(database)/documents/workspaces/$(ownerUid));
+    }
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function isOptionalNum(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is number);
+    }
+    function isOptionalMap(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is map && data[field].size() <= 64);
+    }
+    function isBoundedList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // ---- Entity Validation Blueprints (Anti-Update-Gap) ----
+    function isValidWorkspace(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.schemaVersion is number
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 100
+        && data.settings is map
+        && data.settings.size() <= 100
+        && data.categories is map
+        && data.categories.size() <= 10
+        && isBoundedList(data.users, 100)
+        && (data.users.size() == 0 || data.users[0] is map)
+        && isOptionalStr(data, 'updatedBy', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isOptionalStr(data, 'time', 16)
+        && data.type is string
+        && (data.type == 'income' || data.type == 'expense')
+        && isOptionalStr(data, 'category', 160)
+        && data.title is string
+        && data.title.size() <= 400
+        && isOptionalStr(data, 'baseTitle', 400)
+        && isOptionalStr(data, 'details', 4000)
+        && data.amount is number
+        && data.amount >= 0
+        && data.amount <= 1000000000000
+        && (!( 'units' in data) || (isBoundedList(data.units, 50) && (data.units.size() == 0 || data.units[0] is map)))
+        && isOptionalMap(data, 'location')
+        && (!('attachmentsMeta' in data) || (isBoundedList(data.attachmentsMeta, 20) && (data.attachmentsMeta.size() == 0 || data.attachmentsMeta[0] is map)))
+        && isOptionalStr(data, 'batchId', 128)
+        && data.deleted is bool
+        && isOptionalStr(data, 'deletedAt', 64)
+        && isOptionalStr(data, 'createdBy', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && isOptionalStr(data, 'details', 2000)
+        && isOptionalStr(data, 'category', 160)
+        && data.type is string
+        && (data.type == 'income' || data.type == 'expense')
+        && isOptionalNum(data, 'amount')
+        && isOptionalStr(data, 'locationName', 300)
+        && isOptionalNum(data, 'lat')
+        && isOptionalNum(data, 'lng')
+        && isOptionalStr(data, 'mapsUrl', 1000)
+        && data.sortOrder is number
+        && data.sortOrder >= -100000
+        && data.sortOrder <= 1000000
+        && data.usageCount is number
+        && data.usageCount >= 0
+        && data.usageCount <= 10000000
+        && isOptionalStr(data, 'lastUsedAt', 64)
+        && data.deleted is bool
+        && isOptionalStr(data, 'deletedAt', 64)
+        && isOptionalStr(data, 'restoredAt', 64)
+        && isOptionalStr(data, 'clientCreatedAt', 64)
+        && isOptionalStr(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExportHistory(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.exportedAt is string
+        && data.exportedAt.size() <= 64
+        && data.format is string
+        && data.format.size() <= 40
+        && isOptionalStr(data, 'fileName', 300)
+        && data.source is string
+        && (data.source == 'all' || data.source == 'filtered')
+        && data.protected is bool
+        && isOptionalStr(data, 'filterSummary', 1000)
+        && (!('columns' in data) || (isBoundedList(data.columns, 20) && (data.columns.size() == 0 || data.columns[0] is string)))
+        && isOptionalMap(data, 'exportOptions')
+        && data.itemCount is number
+        && data.itemCount >= 0
+        && data.itemCount <= 1000000
+        && isOptionalNum(data, 'totalIncome')
+        && isOptionalNum(data, 'totalExpense')
+        && isOptionalNum(data, 'net')
+        && isOptionalStr(data, 'dateMin', 20)
+        && isOptionalStr(data, 'dateMax', 20)
+        && isOptionalStr(data, 'exportedBy', 160)
+        && isOptionalNum(data, 'byteSize')
+        && (!('truncated' in data) || data.truncated is bool)
+        && (!('items' in data) || (isBoundedList(data.items, 500) && (data.items.size() == 0 || data.items[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- /workspaces/{ownerUid} ----
+    match /workspaces/{ownerUid} {
+      allow get: if isValidId(ownerUid) && isOwner(ownerUid);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(ownerUid)
+        && isOwner(ownerUid)
+        && incoming().keys().hasAll(['ownerId', 'schemaVersion', 'settings', 'categories', 'users', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'schemaVersion', 'settings', 'categories', 'users', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidWorkspace(incoming(), ownerUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(ownerUid)
+        && isOwner(ownerUid)
+        && isValidWorkspace(incoming(), ownerUid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'settings', 'categories', 'users', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(ownerUid) && isOwner(ownerUid);
+
+      // ---- /workspaces/{ownerUid}/transactions/{txId} ----
+      match /transactions/{txId} {
+        allow get: if isValidId(ownerUid) && isValidId(txId) && isOwner(ownerUid);
+        allow list: if isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(txId)
+          && isOwner(ownerUid)
+          && incoming().keys().hasAll(['ownerId', 'date', 'type', 'title', 'amount', 'deleted', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'date', 'time', 'type', 'category', 'title', 'baseTitle', 'details', 'amount', 'units', 'location', 'attachmentsMeta', 'batchId', 'deleted', 'deletedAt', 'createdBy', 'createdAt', 'updatedAt'])
+          && isValidTransaction(incoming(), ownerUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(ownerUid);
+        allow update: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(txId)
+          && isOwner(ownerUid)
+          && isValidTransaction(incoming(), ownerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'type', 'category', 'title', 'baseTitle', 'details', 'amount', 'units', 'location', 'attachmentsMeta', 'batchId', 'deleted', 'deletedAt', 'createdBy', 'updatedAt'])
+          && workspaceExists(ownerUid);
+        allow delete: if isValidId(ownerUid) && isValidId(txId) && isOwner(ownerUid) && workspaceExists(ownerUid);
+      }
+
+      // ---- /workspaces/{ownerUid}/favorites/{favId} ----
+      match /favorites/{favId} {
+        allow get: if isValidId(ownerUid) && isValidId(favId) && isOwner(ownerUid);
+        allow list: if isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(favId)
+          && isOwner(ownerUid)
+          && incoming().keys().hasAll(['ownerId', 'title', 'type', 'sortOrder', 'usageCount', 'deleted', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'details', 'category', 'type', 'amount', 'locationName', 'lat', 'lng', 'mapsUrl', 'sortOrder', 'usageCount', 'lastUsedAt', 'deleted', 'deletedAt', 'restoredAt', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+          && isValidFavorite(incoming(), ownerUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(ownerUid);
+        allow update: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(favId)
+          && isOwner(ownerUid)
+          && isValidFavorite(incoming(), ownerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: full edit / restore / soft-delete
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'category', 'type', 'amount', 'locationName', 'lat', 'lng', 'mapsUrl', 'sortOrder', 'usageCount', 'lastUsedAt', 'deleted', 'deletedAt', 'restoredAt', 'clientCreatedAt', 'clientUpdatedAt', 'updatedAt']) ||
+            // Action: reorder only
+            incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt']) ||
+            // Action: usage count bump only
+            incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'lastUsedAt', 'updatedAt'])
+          )
+          && workspaceExists(ownerUid);
+        allow delete: if isValidId(ownerUid) && isValidId(favId) && isOwner(ownerUid) && workspaceExists(ownerUid);
+      }
+
+      // ---- /workspaces/{ownerUid}/exportHistory/{histId} ----
+      match /exportHistory/{histId} {
+        allow get: if isValidId(ownerUid) && isValidId(histId) && isOwner(ownerUid);
+        allow list: if isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(histId)
+          && isOwner(ownerUid)
+          && incoming().keys().hasAll(['ownerId', 'exportedAt', 'format', 'source', 'protected', 'itemCount', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'exportedAt', 'format', 'fileName', 'source', 'protected', 'filterSummary', 'columns', 'exportOptions', 'itemCount', 'totalIncome', 'totalExpense', 'net', 'dateMin', 'dateMax', 'exportedBy', 'byteSize', 'truncated', 'items', 'createdAt', 'updatedAt'])
+          && isValidExportHistory(incoming(), ownerUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(ownerUid);
+        allow update: if false;
+        allow delete: if isValidId(ownerUid) && isValidId(histId) && isOwner(ownerUid) && workspaceExists(ownerUid);
+      }
+    }
+  }
+}

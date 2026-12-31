@@ -34,6 +34,7 @@
   <style>
     :root {
       --font-sans: "IBM Plex Sans Thai", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-scale: 1;
       --radius-sm: 6px;
       --radius-md: 10px;
       --radius-lg: 14px;
@@ -141,7 +142,7 @@
       margin: 0;
       padding: 0;
       font-family: var(--font-sans);
-      font-size: 14px;
+      font-size: calc(14px * var(--font-scale, 1));
       line-height: 1.5;
       background: var(--bg);
       color: var(--text);
@@ -157,7 +158,7 @@
     }
 
     /* Buttons & Inputs */
-    button, input, select, textarea { font-family: inherit; font-size: 13.5px; }
+    button, input, select, textarea { font-family: inherit; font-size: calc(13.5px * var(--font-scale, 1)); }
     button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -195,8 +196,8 @@
     .btn-danger:hover:not(:disabled) { filter: brightness(0.96); }
     .btn-ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
     .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
-    .btn-sm { padding: 4px 10px; font-size: 12.5px; }
-    .btn-xs { padding: 3px 8px; font-size: 12px; }
+    .btn-sm { padding: 4px 10px; font-size: calc(12.5px * var(--font-scale, 1)); }
+    .btn-xs { padding: 3px 8px; font-size: calc(12px * var(--font-scale, 1)); }
 
     .input, .select, .textarea {
       width: 100%;
@@ -212,7 +213,7 @@
     .textarea { resize: vertical; min-height: 76px; }
     .label {
       display: block;
-      font-size: 12.5px;
+      font-size: calc(12.5px * var(--font-scale, 1));
       font-weight: 500;
       color: var(--text-muted);
       margin-bottom: 4px;
@@ -1243,6 +1244,53 @@
       border: 1px solid var(--border); border-radius: var(--radius-sm);
       background: var(--surface-2); padding: 8px 10px;
     }
+
+    /* Favorites Reorder & Usage Badge + Font Scale + Cloud Realtime Sync */
+    .fav-card[draggable="true"] { cursor: grab; }
+    .fav-card.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
+    .fav-drag-handle {
+      color: var(--text-subtle); cursor: grab; font-size: calc(14px * var(--font-scale, 1));
+      padding: 0 4px 0 0; user-select: none; line-height: 1;
+    }
+    .fav-order-btns { display: inline-flex; align-items: center; gap: 4px; }
+    .fav-usage-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 4px; font-size: calc(11.5px * var(--font-scale, 1));
+      font-weight: 600; background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--accent-text); white-space: nowrap;
+    }
+    .font-size-box {
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .font-size-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .font-preview-sample { font-size: calc(16px * var(--font-scale, 1)); }
+    .font-preview-sub { font-size: calc(12.5px * var(--font-scale, 1)); }
+    .panel-title { font-size: calc(15.5px * var(--font-scale, 1)); }
+    .panel-desc, .meta-line { font-size: calc(12.5px * var(--font-scale, 1)); }
+    th { font-size: calc(12px * var(--font-scale, 1)); }
+    td { font-size: calc(13px * var(--font-scale, 1)); }
+    .tab-btn { font-size: calc(13px * var(--font-scale, 1)); }
+    .kpi-value { font-size: calc(22px * var(--font-scale, 1)); }
+    .kpi-label { font-size: calc(12px * var(--font-scale, 1)); }
+    .cloud-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--text-subtle);
+      display: inline-block; flex-shrink: 0;
+    }
+    .cloud-dot.live { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); }
+    .cloud-dot.syncing { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
+    .cloud-dot.error { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22); }
+    .cloud-sync-card {
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .cloud-divider {
+      margin: 14px 0 8px; font-size: calc(12px * var(--font-scale, 1));
+      font-weight: 600; color: var(--text-subtle); text-transform: uppercase; letter-spacing: 0.04em;
+    }
   </style>
 </head>
 <body>
@@ -1290,8 +1338,12 @@
           <button type="button" id="btn2faBack" class="link-btn"></button>
         </div>
       </form>
-      <div style="margin-top:12px;text-align:center;">
+      <div style="margin-top:12px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;">
         <button type="button" id="btnOpenResetPass" class="link-btn"></button>
+        <button type="button" id="btnLoginCloudSync" class="btn btn-sm" style="width:100%;gap:8px;">
+          <span class="cloud-dot" id="loginCloudDot" aria-hidden="true"></span>
+          <span id="lblLoginCloudSync">เชื่อมต่อ Cloud Realtime (ดึงบัญชี & ข้อมูลล่าสุด)</span>
+        </button>
       </div>
     </main>
   </div>
@@ -1329,7 +1381,11 @@
     <div class="session-bar no-print">
       <div class="session-inner">
         <div class="session-meta tabular" id="sessionMeta"></div>
-        <div class="row" style="gap:10px;">
+        <div class="row" style="gap:8px;flex-wrap:wrap;">
+          <button type="button" id="cloudSessionBtn" class="drive-chip" aria-label="Cloud Realtime Sync">
+            <span class="cloud-dot" id="cloudSessionDot" aria-hidden="true"></span>
+            <span id="cloudSessionLabel">Cloud: ยังไม่เชื่อม</span>
+          </button>
           <button type="button" id="driveSessionBtn" class="drive-chip" aria-label="Google Drive Sync">
             <span class="drive-dot" id="driveSessionDot" aria-hidden="true"></span>
             <span id="driveSessionLabel">Drive</span>
@@ -3169,11 +3225,194 @@
           lat: latVal,
           lng: lngVal,
           mapsUrl: mapsUrl,
+          sortOrder: (src.sortOrder !== null && src.sortOrder !== undefined && src.sortOrder !== '' && isFinite(Number(src.sortOrder))) ? Math.round(Number(src.sortOrder)) : 0,
+          usageCount: (src.usageCount !== null && src.usageCount !== undefined && isFinite(Number(src.usageCount)) && Number(src.usageCount) >= 0) ? Math.floor(Number(src.usageCount)) : 0,
+          lastUsedAt: src.lastUsedAt ? String(src.lastUsedAt) : null,
           createdAt: String(src.createdAt || now),
           updatedAt: String(src.updatedAt || src.createdAt || now),
           restoredAt: src.restoredAt ? String(src.restoredAt) : null,
           deleted: Boolean(src.deleted),
           deletedAt: src.deletedAt ? String(src.deletedAt) : null
+        };
+      }
+      function clampFontScale(val) {
+        const n = Number(val);
+        if (!isFinite(n) || n <= 0) return 1;
+        return Number(Math.max(0.85, Math.min(1.35, n)).toFixed(2));
+      }
+      function sortFavoritesByOrder(list) {
+        const arr = (Array.isArray(list) ? list : []).slice();
+        arr.sort(function (a, b) {
+          const oa = (a && isFinite(Number(a.sortOrder))) ? Number(a.sortOrder) : 0;
+          const ob = (b && isFinite(Number(b.sortOrder))) ? Number(b.sortOrder) : 0;
+          if (oa !== ob) return oa - ob;
+          const ca = String((a && a.createdAt) || '');
+          const cb = String((b && b.createdAt) || '');
+          return cb.localeCompare(ca);
+        });
+        return arr;
+      }
+      function moveFavoriteOrder(list, favId, targetIndex) {
+        const items = Array.isArray(list) ? list.map(function (x) { return Object.assign({}, x); }) : [];
+        const active = sortFavoritesByOrder(items.filter(function (x) { return x && !x.deleted; }));
+        const deleted = items.filter(function (x) { return x && x.deleted; });
+        const fromIdx = active.findIndex(function (x) { return x && x.id === favId; });
+        if (fromIdx === -1) return { favorites: items, changed: [] };
+        const clampedTo = Math.max(0, Math.min(active.length - 1, Math.round(Number(targetIndex))));
+        if (fromIdx === clampedTo) return { favorites: items, changed: [] };
+        const reordered = reorderArray(active, fromIdx, clampedTo);
+        const changed = [];
+        reordered.forEach(function (item, idx) {
+          if (Number(item.sortOrder) !== idx) {
+            item.sortOrder = idx;
+            changed.push(item);
+          }
+        });
+        return { favorites: reordered.concat(deleted), changed: changed };
+      }
+      function recordFavoriteUsage(list, favId, nowIso) {
+        const now = nowIso || new Date().toISOString();
+        const items = Array.isArray(list) ? list.map(function (x) { return Object.assign({}, x); }) : [];
+        const idx = items.findIndex(function (x) { return x && x.id === favId; });
+        if (idx === -1) return { favorites: items, updatedItem: null };
+        const cur = items[idx];
+        const prevCount = isFinite(Number(cur.usageCount)) && Number(cur.usageCount) >= 0 ? Math.floor(Number(cur.usageCount)) : 0;
+        const next = Object.assign({}, cur, {
+          usageCount: prevCount + 1,
+          lastUsedAt: now
+        });
+        items[idx] = next;
+        return { favorites: items, updatedItem: next };
+      }
+      function stripUndefinedDeep(val) {
+        if (val === undefined) return null;
+        if (val === null || typeof val !== 'object') return val;
+        if (Array.isArray(val)) return val.map(stripUndefinedDeep);
+        const out = {};
+        Object.keys(val).forEach(function (k) {
+          if (val[k] !== undefined) out[k] = stripUndefinedDeep(val[k]);
+        });
+        return out;
+      }
+      function buildCloudWorkspacePayload(appState, ownerUid, updatedByLabel) {
+        const src = appState || {};
+        const s = src.settings || {};
+        // Sync ALL appearance, fonts (size + family), clocks, date formats, Google OAuth Client ID, and Google Maps API Key.
+        // Exclude only heavy binary font data URLs and short-lived OAuth tokens.
+        const cloudSettings = stripUndefinedDeep(Object.assign({}, s, {
+          fontSizeScale: clampFontScale(s.fontSizeScale),
+          customFontDataUrl: '',
+          geminiApiKey: ''
+        }));
+        const rawCats = src.categories || {};
+        const cloudCats = {
+          income: (Array.isArray(rawCats.income) ? rawCats.income : []).slice(0, 100).map(String),
+          expense: (Array.isArray(rawCats.expense) ? rawCats.expense : []).slice(0, 100).map(String)
+        };
+        const cloudUsers = (Array.isArray(src.users) ? src.users : []).slice(0, 100).map(function (u) {
+          return stripUndefinedDeep(Object.assign({}, u));
+        });
+        return {
+          ownerId: String(ownerUid || ''),
+          schemaVersion: Number(src.schemaVersion) || 2,
+          settings: cloudSettings,
+          categories: cloudCats,
+          users: cloudUsers,
+          updatedBy: String(updatedByLabel || '').slice(0, 160)
+        };
+      }
+      function buildCloudTransactionPayload(tx, ownerUid) {
+        if (!tx) return null;
+        const attMeta = (Array.isArray(tx.attachments) ? tx.attachments : []).slice(0, 20).map(function (a) {
+          return {
+            id: String(a.id || ''),
+            name: String(a.name || '').slice(0, 240),
+            mime: String(a.mime || 'image/png').slice(0, 100),
+            size: Number(a.size) || 0,
+            aiTag: String(a.aiTag || '').slice(0, 120),
+            ocrText: String(a.ocrText || '').slice(0, 2000),
+            drivePath: String(a.drivePath || '').slice(0, 400),
+            driveFileId: a.driveFileId ? String(a.driveFileId).slice(0, 200) : null,
+            driveWebViewLink: a.driveWebViewLink ? String(a.driveWebViewLink).slice(0, 600) : null
+          };
+        });
+        const units = (Array.isArray(tx.units) ? tx.units : []).slice(0, 50).map(function (u) {
+          return stripUndefinedDeep(Object.assign({}, u));
+        });
+        const loc = tx.location ? {
+          place: String(tx.location.place || '').slice(0, 300),
+          lat: (tx.location.lat != null && isFinite(Number(tx.location.lat))) ? Number(tx.location.lat) : null,
+          lng: (tx.location.lng != null && isFinite(Number(tx.location.lng))) ? Number(tx.location.lng) : null,
+          mapsUrl: String(tx.location.mapsUrl || '').slice(0, 1000)
+        } : null;
+        return {
+          ownerId: String(ownerUid || ''),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(tx.date || '')) ? String(tx.date) : '2026-01-01',
+          time: tx.time ? String(tx.time).slice(0, 16) : '',
+          type: tx.type === 'income' ? 'income' : 'expense',
+          category: String(tx.category || '').slice(0, 160),
+          title: String(tx.title || '').slice(0, 400),
+          baseTitle: String(tx.baseTitle || tx.title || '').slice(0, 400),
+          details: String(tx.details || '').slice(0, 4000),
+          amount: Math.max(0, Math.min(1000000000000, Number(tx.amount) || 0)),
+          units: units,
+          location: loc,
+          attachmentsMeta: attMeta,
+          batchId: tx.batchId ? String(tx.batchId).slice(0, 128) : null,
+          deleted: Boolean(tx.deleted),
+          deletedAt: tx.deletedAt ? String(tx.deletedAt).slice(0, 64) : null,
+          createdBy: String(tx.createdBy || '').slice(0, 120)
+        };
+      }
+      function buildCloudFavoritePayload(fav, ownerUid) {
+        if (!fav) return null;
+        const norm = normalizeFavoriteItem(fav);
+        return {
+          ownerId: String(ownerUid || ''),
+          title: String(norm.title || 'Favorite').slice(0, 300),
+          details: String(norm.details || '').slice(0, 2000),
+          category: String(norm.category || '').slice(0, 160),
+          type: norm.type === 'income' ? 'income' : 'expense',
+          amount: norm.amount != null ? Number(norm.amount) : null,
+          locationName: String(norm.locationName || '').slice(0, 300),
+          lat: norm.lat != null ? Number(norm.lat) : null,
+          lng: norm.lng != null ? Number(norm.lng) : null,
+          mapsUrl: String(norm.mapsUrl || '').slice(0, 1000),
+          sortOrder: Math.max(-100000, Math.min(1000000, Math.round(Number(norm.sortOrder) || 0))),
+          usageCount: Math.max(0, Math.min(10000000, Math.floor(Number(norm.usageCount) || 0))),
+          lastUsedAt: norm.lastUsedAt ? String(norm.lastUsedAt).slice(0, 64) : null,
+          deleted: Boolean(norm.deleted),
+          deletedAt: norm.deletedAt ? String(norm.deletedAt).slice(0, 64) : null,
+          restoredAt: norm.restoredAt ? String(norm.restoredAt).slice(0, 64) : null,
+          clientCreatedAt: String(norm.createdAt || '').slice(0, 64),
+          clientUpdatedAt: String(norm.updatedAt || '').slice(0, 64)
+        };
+      }
+      function buildCloudExportHistoryPayload(rec, ownerUid) {
+        if (!rec) return null;
+        const items = (Array.isArray(rec.items) ? rec.items : []).slice(0, 500).map(function (it) {
+          return stripUndefinedDeep(Object.assign({}, it));
+        });
+        return {
+          ownerId: String(ownerUid || ''),
+          exportedAt: String(rec.exportedAt || new Date().toISOString()).slice(0, 64),
+          format: String(rec.format || 'PDF').slice(0, 40),
+          fileName: String(rec.fileName || '').slice(0, 300),
+          source: rec.source === 'all' ? 'all' : 'filtered',
+          protected: Boolean(rec.protected),
+          filterSummary: String(rec.filterSummary || '').slice(0, 1000),
+          columns: (Array.isArray(rec.columns) ? rec.columns : []).slice(0, 20).map(String),
+          exportOptions: rec.exportOptions ? stripUndefinedDeep(Object.assign({}, rec.exportOptions)) : null,
+          itemCount: Math.max(0, Math.floor(Number(rec.itemCount) || 0)),
+          totalIncome: Number(rec.totalIncome) || 0,
+          totalExpense: Number(rec.totalExpense) || 0,
+          net: Number(rec.net) || 0,
+          dateMin: String(rec.dateMin || '').slice(0, 20),
+          dateMax: String(rec.dateMax || '').slice(0, 20),
+          exportedBy: String(rec.exportedBy || '').slice(0, 160),
+          byteSize: Number(rec.byteSize) || 0,
+          truncated: Boolean(rec.truncated),
+          items: items
         };
       }
       function findFavoriteConflict(list, candidate) {
@@ -3690,6 +3929,14 @@
         normalizeFavoriteItem: normalizeFavoriteItem,
         findFavoriteConflict: findFavoriteConflict,
         restoreFavoriteItem: restoreFavoriteItem,
+        sortFavoritesByOrder: sortFavoritesByOrder,
+        moveFavoriteOrder: moveFavoriteOrder,
+        recordFavoriteUsage: recordFavoriteUsage,
+        clampFontScale: clampFontScale,
+        buildCloudWorkspacePayload: buildCloudWorkspacePayload,
+        buildCloudTransactionPayload: buildCloudTransactionPayload,
+        buildCloudFavoritePayload: buildCloudFavoritePayload,
+        buildCloudExportHistoryPayload: buildCloudExportHistoryPayload,
         buildExportHistoryRecord: buildExportHistoryRecord,
         md5Bytes: md5Bytes,
         rc4Bytes: rc4Bytes,
@@ -3863,7 +4110,7 @@
           showKey: 'แสดง', hideKey: 'ซ่อน',
           scLabels: { undo: 'ย้อนกลับ (Undo)', redo: 'ทำซ้ำ (Redo)', newEntry: 'รายการใหม่ (New)', search: 'ค้นหา (Search)' },
           noAttPerm: 'บัญชีนี้ไม่มีสิทธิ์เปิดดูไฟล์แนบ (canViewAttachments = false) กรุณาติดต่อผู้ดูแลระบบ',
-          driveTitle: 'ซิงค์ฐานข้อมูลอัตโนมัติกับ Google Drive ส่วนตัว',
+          driveTitle: 'Google Drive — สำรองฐานข้อมูลและไฟล์ภาพ/ไฟล์แนบเท่านั้น',
           driveDesc: 'อ่านและเขียนไฟล์ JSON ฐานข้อมูล (FinTrack_Drive/Database/fintrack_cloud_db.json) และอัปโหลดรูปใบเสร็จไปยัง Google Drive ของคุณโดยตรงผ่านเบราว์เซอร์ (ใช้สิทธิ์เฉพาะ drive.file และไม่ส่ง Gemini API Key ขึ้น Drive)',
           driveClientIdLabel: 'Google OAuth Client ID (Web application)',
           driveClientIdPlaceholder: 'เช่น 1234567890-abcdef.apps.googleusercontent.com',
@@ -3955,7 +4202,7 @@
           mapJumpedToast: 'เลื่อนแผนที่ไปยังตำแหน่งที่เลือกแล้ว',
           mapPlaceLoading: 'กำลังค้นหาสถานที่จาก Google Maps...',
           mapPlaceNoResult: 'ไม่พบสถานที่ที่ตรงกัน',
-          mapsApiKeyLabel: 'Google Maps API Key (เก็บในเครื่องเท่านั้น ไม่ซิงค์ขึ้น Drive / ไม่ลง Log)',
+          mapsApiKeyLabel: 'Google Maps API Key (ซิงค์ข้ามอุปกรณ์ผ่าน Cloud Realtime เท่านั้น ไม่ส่งขึ้น Drive / ไม่ลง Log)',
           mapsApiKeyHint: 'สำหรับ GitHub Pages แนะนำจำกัดสิทธิ์ Key ด้วย HTTP Referrer (เช่น https://topppyy.github.io/*) และเปิดใช้เฉพาะ Maps JavaScript API + Places API (New)',
           sessionTimeoutLabel: 'ออกจากระบบอัตโนมัติ',
           sessionExpiredMsg: 'เซสชันหมดอายุตามระยะเวลาที่กำหนด กรุณาเข้าสู่ระบบใหม่',
@@ -4014,6 +4261,28 @@
           favRestoredToast: 'กู้คืนรายการโปรดกลับมาใช้งานแล้ว',
           favOverwrittenToast: 'เขียนทับข้อมูลเดิมด้วยรายการที่กู้คืนแล้ว',
           favPurgedToast: 'ลบถาวรเรียบร้อยแล้ว',
+          favMoveUp: 'เลื่อนขึ้น',
+          favMoveDown: 'เลื่อนลง',
+          favUsedCount: 'ใช้แล้ว {n} ครั้ง',
+          favLastUsedAt: 'ใช้ล่าสุด',
+          favReorderHint: 'กด ▲ ▼ หรือลากการ์ดเพื่อจัดลำดับ (ล้างช่องค้นหาก่อนจัดลำดับ)',
+          fontSizeTitle: 'ขนาดตัวอักษรทั้งระบบ (Font Size)',
+          fontSizeDesc: 'ปรับขนาดตัวอักษรของหน้าเว็บ ปุ่ม ตาราง และฟอร์มทั้งหมดให้อ่านสบายตา (ซิงค์ข้ามอุปกรณ์อัตโนมัติเมื่อเชื่อม Cloud)',
+          fontSizeReset: 'รีเซ็ต 100%',
+          cloudTitle: 'ซิงค์ข้อมูล Realtime ข้ามอุปกรณ์ (Firebase Firestore)',
+          cloudDesc: 'เมื่อเชื่อมด้วยบัญชี Google แล้ว ข้อมูลรายรับ–รายจ่าย รายการโปรด (พร้อมลำดับและจำนวนครั้งที่ใช้) บัญชีและสิทธิ์ Google OAuth Client ID Google Maps API Key ขนาดฟอนต์ และการตั้งค่าทั้งหมดจะซิงค์ตรงกันทุกเครื่องแบบ Realtime ทันที ส่วนการสำรองฐานข้อมูลและไฟล์ภาพ/ไฟล์แนบยังคงแยกเก็บไว้บน Google Drive ตามเดิม',
+          cloudConnectBtn: 'เชื่อมต่อ Cloud Realtime ด้วย Google',
+          cloudDisconnectBtn: 'ออกจากระบบ Cloud',
+          cloudPushBtn: 'อัปโหลดข้อมูลจากเครื่องนี้ขึ้น Cloud',
+          cloudPullBtn: 'ดึงข้อมูลล่าสุดจาก Cloud',
+          cloudNotConnected: 'Cloud: ยังไม่เชื่อม',
+          cloudLive: 'Cloud: ซิงค์สด Realtime',
+          cloudSyncing: 'Cloud: กำลังซิงค์...',
+          cloudError: 'Cloud: เกิดข้อผิดพลาด',
+          cloudLoginBtn: 'เชื่อมต่อ Cloud Realtime (ดึงบัญชี & ข้อมูลล่าสุด)',
+          cloudLastSync: 'ซิงค์ล่าสุด',
+          cloudSignedInAs: 'เชื่อมบัญชี',
+          cloudDriveNote: 'หมายเหตุ: ไฟล์ภาพ สลิป ไฟล์แนบ และไฟล์สำรองฐานข้อมูล จะยังเก็บแยกไว้บน Google Drive ด้านล่างตามเดิม',
           favAppliedToast: 'นำข้อมูลจากรายการโปรดมาใส่ในฟอร์มแล้ว',
           favTitleRequired: 'กรุณากรอกชื่อรายการโปรด',
           favDefaultAmount: 'จำนวนเงินเริ่มต้น (ไม่บังคับ)',
@@ -4183,7 +4452,7 @@
           showKey: 'Show', hideKey: 'Hide',
           scLabels: { undo: 'Undo', redo: 'Redo', newEntry: 'New Entry', search: 'Search' },
           noAttPerm: 'Your account does not have permission to view attachments (canViewAttachments = false).',
-          driveTitle: 'Personal Google Drive Auto-Sync',
+          driveTitle: 'Google Drive — Database Backups & File Attachments Only',
           driveDesc: 'Read and write your JSON ledger (FinTrack_Drive/Database/fintrack_cloud_db.json) and receipt attachments directly in your own Google Drive from the browser using least-privilege drive.file scope. Gemini API Key is never uploaded.',
           driveClientIdLabel: 'Google OAuth Client ID (Web application)',
           driveClientIdPlaceholder: 'e.g. 1234567890-abcdef.apps.googleusercontent.com',
@@ -4275,7 +4544,7 @@
           mapJumpedToast: 'Map focused on selected location',
           mapPlaceLoading: 'Searching Google Maps...',
           mapPlaceNoResult: 'No matching places found',
-          mapsApiKeyLabel: 'Google Maps API Key (stored locally only, never synced or logged)',
+          mapsApiKeyLabel: 'Google Maps API Key (synced via Cloud Realtime only, never sent to Drive or logged)',
           mapsApiKeyHint: 'For GitHub Pages, restrict your key by HTTP Referrer (e.g. https://topppyy.github.io/*) and enable only Maps JavaScript API + Places API (New).',
           sessionTimeoutLabel: 'Auto-logout timeout',
           sessionExpiredMsg: 'Your session expired based on the configured timeout. Please sign in again.',
@@ -4334,6 +4603,28 @@
           favRestoredToast: 'Favorite restored',
           favOverwrittenToast: 'Existing favorite overwritten with restored data',
           favPurgedToast: 'Permanently deleted',
+          favMoveUp: 'Move up',
+          favMoveDown: 'Move down',
+          favUsedCount: 'Used {n} times',
+          favLastUsedAt: 'Last used',
+          favReorderHint: 'Use ▲ ▼ or drag cards to reorder (clear search before reordering)',
+          fontSizeTitle: 'App Font Size',
+          fontSizeDesc: 'Scale text across pages, buttons, tables, and forms for comfortable reading (syncs automatically across devices with Cloud)',
+          fontSizeReset: 'Reset 100%',
+          cloudTitle: 'Realtime Cross-Device Sync (Firebase Firestore)',
+          cloudDesc: 'Sign in with Google to sync transactions, favorites (order & usage counts), accounts/roles, Google OAuth Client ID, Google Maps API Key, font size, and all settings live across devices. Database backups and image/file attachments remain separated on Google Drive.',
+          cloudConnectBtn: 'Connect Cloud Realtime with Google',
+          cloudDisconnectBtn: 'Disconnect Cloud',
+          cloudPushBtn: 'Upload Local Data to Cloud',
+          cloudPullBtn: 'Pull Latest from Cloud',
+          cloudNotConnected: 'Cloud: Offline',
+          cloudLive: 'Cloud: Live Sync',
+          cloudSyncing: 'Cloud: Syncing...',
+          cloudError: 'Cloud: Error',
+          cloudLoginBtn: 'Connect Cloud Realtime (Pull Accounts & Data)',
+          cloudLastSync: 'Last sync',
+          cloudSignedInAs: 'Account',
+          cloudDriveNote: 'Note: Images, receipts, attachments, and database backup files stay separately in Google Drive below.',
           favAppliedToast: 'Filled form from favorite',
           favTitleRequired: 'Please enter a favorite title',
           favDefaultAmount: 'Default amount (optional)',
@@ -4522,6 +4813,7 @@
         lang: 'th',
         timezone: 'Asia/Bangkok',
         fontFamily: 'default',
+        fontSizeScale: 1,
         customFontName: '',
         customFontDataUrl: '',
         customFontFormat: '',
@@ -4724,6 +5016,9 @@
               lat: 13.7462,
               lng: 100.5347,
               mapsUrl: 'https://www.google.com/maps?q=13.7462,100.5347',
+              sortOrder: 0,
+              usageCount: 0,
+              lastUsedAt: null,
               createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
               updatedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
               restoredAt: null,
@@ -4741,6 +5036,9 @@
               lat: 13.7370,
               lng: 100.5604,
               mapsUrl: 'https://www.google.com/maps?q=13.737,100.5604',
+              sortOrder: 1,
+              usageCount: 0,
+              lastUsedAt: null,
               createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
               updatedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
               restoredAt: null,
@@ -4819,12 +5117,15 @@
         return Boolean(u && u.role === 'admin');
       }
 
-      function persist(skipDriveSync) {
-        if (state && !skipDriveSync) state.updatedAt = new Date().toISOString();
+      function persist(skipDriveSync, skipCloudSync) {
+        if (state && !skipDriveSync && !skipCloudSync) state.updatedAt = new Date().toISOString();
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
         catch (err) { toast('Storage quota exceeded or blocked: ' + err.message, 'error'); }
         if (!skipDriveSync && typeof scheduleDriveAutoSync === 'function') {
           scheduleDriveAutoSync();
+        }
+        if (!skipCloudSync && typeof scheduleCloudWorkspaceSync === 'function') {
+          scheduleCloudWorkspaceSync();
         }
       }
 
@@ -5004,6 +5305,7 @@
         html.classList.toggle('dark', isDark);
 
         applyCustomFontIfNeeded();
+        html.style.setProperty('--font-scale', String(C.clampFontScale(s.fontSizeScale)));
 
         const cc = getCustomColors();
         const setVar = function (name, val) {
@@ -6767,6 +7069,10 @@
         const applyFavoriteToForm = function (fav) {
           if (!fav) return;
           const langNow = state.settings.lang || 'th';
+          const usedRes = C.recordFavoriteUsage(state.favorites, fav.id, new Date().toISOString());
+          state.favorites = usedRes.favorites;
+          persist(false, true);
+          if (usedRes.updatedItem && typeof cloudSyncFavorite === 'function') cloudSyncFavorite(usedRes.updatedItem);
           txForm.type = fav.type === 'income' ? 'income' : 'expense';
           const allowedCats = CATEGORIES[txForm.type] || [];
           txForm.category = allowedCats.indexOf(fav.category) !== -1 ? fav.category : (allowedCats[0] || fav.category || '');
@@ -6823,7 +7129,9 @@
             const res = C.restoreFavoriteItem(state.favorites, delItem.id, 'overwrite', ex.id, new Date().toISOString());
             state.favorites = res.favorites;
             pushAudit('FAV_RESTORE_OVERWRITE', ex, res.restoredItem);
-            persist();
+            persist(false, true);
+            if (typeof cloudSyncFavorite === 'function' && res.restoredItem) cloudSyncFavorite(res.restoredItem);
+            if (typeof cloudDeleteFavorite === 'function') cloudDeleteFavorite(delItem.id);
             toast(t('favOverwrittenToast'), 'success');
             favModalState.tab = 'active';
             openFavoritesModal();
@@ -6832,7 +7140,8 @@
             const res = C.restoreFavoriteItem(state.favorites, delItem.id, 'both', ex.id, new Date().toISOString());
             state.favorites = res.favorites;
             pushAudit('FAV_RESTORE_BOTH', null, res.restoredItem);
-            persist();
+            persist(false, true);
+            if (typeof cloudSyncFavorite === 'function' && res.restoredItem) cloudSyncFavorite(res.restoredItem);
             toast(t('favRestoredToast'), 'success');
             favModalState.tab = 'active';
             openFavoritesModal();
@@ -6849,11 +7158,13 @@
             return [it.title, it.details, it.category, it.locationName, it.lat != null ? String(it.lat) : '', it.lng != null ? String(it.lng) : ''].join(' ').toLowerCase().includes(q);
           };
           const isDelTab = favModalState.tab === 'deleted';
-          const sourceList = (isDelTab ? deletedAll : activeAll).filter(filterFn).sort(function (a, b) {
-            const ka = isDelTab ? (a.deletedAt || a.updatedAt || '') : (a.updatedAt || a.createdAt || '');
-            const kb = isDelTab ? (b.deletedAt || b.updatedAt || '') : (b.updatedAt || b.createdAt || '');
-            return kb.localeCompare(ka);
-          });
+          const activeOrdered = C.sortFavoritesByOrder(activeAll);
+          const sourceList = isDelTab
+            ? deletedAll.filter(filterFn).sort(function (a, b) {
+                return (b.deletedAt || b.updatedAt || '').localeCompare(a.deletedAt || a.updatedAt || '');
+              })
+            : activeOrdered.filter(filterFn);
+          const canReorder = !isDelTab && !q;
           const pInfo = C.paginate(sourceList, isDelTab ? favModalState.delPage : favModalState.page, isDelTab ? favModalState.delPageSize : favModalState.pageSize);
           if (isDelTab) favModalState.delPage = pInfo.page; else favModalState.page = pInfo.page;
 
@@ -6890,25 +7201,42 @@
 
           const cardsHtml = pInfo.slice.length === 0
             ? '<div class="empty-state" style="padding:24px 12px;">' + C.escapeHtml(isDelTab ? t('favDeletedEmpty') : t('favEmpty')) + '</div>'
-            : '<div class="fav-list">' + pInfo.slice.map(function (fav) {
+            : '<div class="fav-list">' + pInfo.slice.map(function (fav, sliceIdx) {
+                const absIdx = activeOrdered.findIndex(function (x) { return x && x.id === fav.id; });
                 const amtText = fav.amount != null ? ((fav.type === 'income' ? '+' : '-') + C.formatMoney(fav.amount, langNow) + ' ' + t('thb')) : '';
+                const useCount = isFinite(Number(fav.usageCount)) && Number(fav.usageCount) >= 0 ? Math.floor(Number(fav.usageCount)) : 0;
                 const locChips = [];
+                locChips.push('<span class="fav-usage-badge tabular">↻ ' + C.escapeHtml(t('favUsedCount').replace('{n}', String(useCount))) + '</span>');
                 locChips.push('<span class="tx-suggest-chip">' + C.escapeHtml((fav.type === 'income' ? t('income') : t('expense')) + (fav.category ? ' · ' + fav.category : '')) + '</span>');
                 if (fav.locationName) locChips.push('<span class="tx-suggest-chip">📍 ' + C.escapeHtml(fav.locationName) + '</span>');
                 if (fav.lat != null && fav.lng != null) locChips.push('<span class="tx-suggest-chip tabular">Lat: ' + fav.lat + ', Lng: ' + fav.lng + '</span>');
+                const reorderHtml = canReorder
+                  ? '<span class="fav-order-btns">' +
+                      '<button type="button" class="btn btn-xs" data-fav-up="' + C.escapeHtml(fav.id) + '" title="' + C.escapeHtml(t('favMoveUp')) + '" aria-label="' + C.escapeHtml(t('favMoveUp')) + '"' + (absIdx <= 0 ? ' disabled' : '') + '>▲</button>' +
+                      '<button type="button" class="btn btn-xs" data-fav-down="' + C.escapeHtml(fav.id) + '" title="' + C.escapeHtml(t('favMoveDown')) + '" aria-label="' + C.escapeHtml(t('favMoveDown')) + '"' + (absIdx >= activeOrdered.length - 1 ? ' disabled' : '') + '>▼</button>' +
+                    '</span>'
+                  : '';
                 const actionsHtml = isDelTab
                   ? '<button type="button" class="btn btn-xs btn-primary" data-fav-restore="' + C.escapeHtml(fav.id) + '">↺ ' + C.escapeHtml(t('favRestoreBtn')) + '</button>' +
                     '<button type="button" class="btn btn-xs btn-danger" data-fav-purge="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favPurgeBtn')) + '</button>'
                   : '<button type="button" class="btn btn-xs btn-primary" data-fav-use="' + C.escapeHtml(fav.id) + '">✓ ' + C.escapeHtml(t('favUseBtn')) + '</button>' +
                     '<button type="button" class="btn btn-xs" data-fav-edit="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('edit')) + '</button>' +
-                    '<button type="button" class="btn btn-xs btn-danger" data-fav-del="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favDeleteBtn')) + '</button>';
-                return '<div class="fav-card" data-fav-card="' + C.escapeHtml(fav.id) + '">' +
+                    '<button type="button" class="btn btn-xs btn-danger" data-fav-del="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favDeleteBtn')) + '</button>' +
+                    reorderHtml;
+                const lastUsedLine = fav.lastUsedAt
+                  ? '<div class="meta-line tabular" style="margin-top:2px;">' + C.escapeHtml(t('favLastUsedAt')) + ': ' + renderFormattedDateTimeHtml(fav.lastUsedAt, 'transactions') + '</div>'
+                  : '';
+                return '<div class="fav-card" data-fav-card="' + C.escapeHtml(fav.id) + '"' + (canReorder ? ' draggable="true" data-fav-drag="' + C.escapeHtml(fav.id) + '"' : '') + '>' +
                   '<div class="fav-card-top">' +
-                    '<div><div class="fav-card-title">' + (isDelTab ? '' : '★ ') + C.escapeHtml(fav.title) + '</div>' +
-                    (fav.details ? '<div class="fav-card-desc">' + C.escapeHtml(fav.details) + '</div>' : '') + '</div>' +
+                    '<div style="display:flex;align-items:flex-start;gap:4px;">' +
+                      (canReorder ? '<span class="fav-drag-handle" aria-hidden="true" title="' + C.escapeHtml(t('favReorderHint')) + '">⋮⋮</span>' : '') +
+                      '<div><div class="fav-card-title">' + (isDelTab ? '' : '★ ') + C.escapeHtml(fav.title) + '</div>' +
+                      (fav.details ? '<div class="fav-card-desc">' + C.escapeHtml(fav.details) + '</div>' : '') + '</div>' +
+                    '</div>' +
                     (amtText ? '<span class="fav-card-amt ' + fav.type + '">' + C.escapeHtml(amtText) + '</span>' : '') +
                   '</div>' +
                   '<div class="fav-card-meta">' + locChips.join('') + '</div>' +
+                  lastUsedLine +
                   renderFavTimestampRow(fav) +
                   '<div class="fav-card-actions">' + actionsHtml + '</div>' +
                 '</div>';
@@ -6995,6 +7323,7 @@
               const titleVal = document.getElementById('favTitleIn').value.trim();
               if (!titleVal) { toast(t('favTitleRequired'), 'error'); return; }
               const nowIso = new Date().toISOString();
+              const maxOrder = state.favorites.filter(function (x) { return x && !x.deleted; }).reduce(function (m, x) { return Math.max(m, Number(x.sortOrder) || 0); }, -1);
               const rawRec = {
                 id: editingItem ? editingItem.id : undefined,
                 title: titleVal,
@@ -7005,6 +7334,9 @@
                 locationName: document.getElementById('favLocIn').value.trim(),
                 lat: document.getElementById('favLatIn').value,
                 lng: document.getElementById('favLngIn').value,
+                sortOrder: editingItem ? editingItem.sortOrder : (maxOrder + 1),
+                usageCount: editingItem ? editingItem.usageCount : 0,
+                lastUsedAt: editingItem ? editingItem.lastUsedAt : null,
                 createdAt: editingItem ? editingItem.createdAt : nowIso,
                 updatedAt: nowIso,
                 restoredAt: editingItem ? editingItem.restoredAt : null,
@@ -7017,13 +7349,14 @@
                 if (idx !== -1) state.favorites[idx] = norm;
                 pushAudit('FAV_UPDATE', editingItem, norm);
               } else {
-                state.favorites.unshift(norm);
+                state.favorites.push(norm);
                 pushAudit('FAV_CREATE', null, norm);
               }
               favModalState.showForm = false;
               favModalState.editingId = null;
               favModalState.draft = null;
-              persist();
+              persist(false, true);
+              if (typeof cloudSyncFavorite === 'function') cloudSyncFavorite(norm);
               toast(t('favSavedToast'), 'success');
               openFavoritesModal();
             };
@@ -7034,6 +7367,52 @@
               applyFavoriteToForm(f);
             };
           });
+          if (canReorder) {
+            const doMoveFav = function (fid, targetIdx) {
+              const res = C.moveFavoriteOrder(state.favorites, fid, targetIdx);
+              if (!res.changed.length) return;
+              state.favorites = res.favorites;
+              persist(false, true);
+              if (typeof cloudSyncFavoritesBatch === 'function') cloudSyncFavoritesBatch(res.changed);
+              openFavoritesModal();
+            };
+            mBody.querySelectorAll('[data-fav-up]').forEach(function (b) {
+              b.onclick = function () {
+                const fid = b.getAttribute('data-fav-up');
+                const curIdx = activeOrdered.findIndex(function (x) { return x && x.id === fid; });
+                if (curIdx > 0) doMoveFav(fid, curIdx - 1);
+              };
+            });
+            mBody.querySelectorAll('[data-fav-down]').forEach(function (b) {
+              b.onclick = function () {
+                const fid = b.getAttribute('data-fav-down');
+                const curIdx = activeOrdered.findIndex(function (x) { return x && x.id === fid; });
+                if (curIdx >= 0 && curIdx < activeOrdered.length - 1) doMoveFav(fid, curIdx + 1);
+              };
+            });
+            let draggedFavId = null;
+            mBody.querySelectorAll('[data-fav-drag]').forEach(function (card) {
+              card.addEventListener('dragstart', function (ev) {
+                draggedFavId = card.getAttribute('data-fav-drag');
+                try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', draggedFavId); } catch (_) {}
+              });
+              card.addEventListener('dragover', function (ev) {
+                ev.preventDefault();
+                card.classList.add('drag-over');
+              });
+              card.addEventListener('dragleave', function () {
+                card.classList.remove('drag-over');
+              });
+              card.addEventListener('drop', function (ev) {
+                ev.preventDefault();
+                card.classList.remove('drag-over');
+                const targetId = card.getAttribute('data-fav-drag');
+                if (!draggedFavId || !targetId || draggedFavId === targetId) return;
+                const toIdx = activeOrdered.findIndex(function (x) { return x && x.id === targetId; });
+                if (toIdx >= 0) doMoveFav(draggedFavId, toIdx);
+              });
+            });
+          }
           mBody.querySelectorAll('[data-fav-edit]').forEach(function (b) {
             b.onclick = function () {
               favModalState.editingId = b.getAttribute('data-fav-edit');
@@ -7051,7 +7430,8 @@
               f.deleted = true;
               f.deletedAt = new Date().toISOString();
               pushAudit('FAV_DELETE', before, f);
-              persist();
+              persist(false, true);
+              if (typeof cloudSyncFavorite === 'function') cloudSyncFavorite(f);
               toast(t('favDeletedToast'), 'info');
               openFavoritesModal();
             };
@@ -7069,7 +7449,8 @@
               const res = C.restoreFavoriteItem(state.favorites, id, 'both', null, new Date().toISOString());
               state.favorites = res.favorites;
               pushAudit('FAV_RESTORE', null, res.restoredItem);
-              persist();
+              persist(false, true);
+              if (typeof cloudSyncFavorite === 'function' && res.restoredItem) cloudSyncFavorite(res.restoredItem);
               toast(t('favRestoredToast'), 'success');
               favModalState.tab = 'active';
               openFavoritesModal();
@@ -7082,7 +7463,8 @@
                 const f = state.favorites.find(function (x) { return x && x.id === id; });
                 state.favorites = state.favorites.filter(function (x) { return x && x.id !== id; });
                 pushAudit('FAV_PURGE', f, null);
-                persist();
+                persist(false, true);
+                if (typeof cloudDeleteFavorite === 'function') cloudDeleteFavorite(id);
                 toast(t('favPurgedToast'), 'info');
                 openFavoritesModal();
               });
@@ -7455,12 +7837,14 @@
                 units: txForm.units.slice(), location: loc, attachments: atts
               });
               pushAudit('TX_UPDATE', before, state.transactions[idx]);
+              if (typeof cloudSyncTransaction === 'function') cloudSyncTransaction(state.transactions[idx]);
             }
             toast(state.settings.lang === 'en' ? 'Entry updated' : 'แก้ไขรายการเรียบร้อย', 'success');
           } else if (txForm.multiDay && txForm.daysCount > 1) {
             const batchId = 'batch-' + Date.now().toString(36);
             const base = new Date(txForm.date + 'T00:00:00');
             const created = [];
+            const createdTxs = [];
             for (let i = 0; i < txForm.daysCount; i++) {
               const d = new Date(base); d.setDate(d.getDate() + i);
               const dStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -7474,8 +7858,10 @@
               };
               state.transactions.unshift(tx);
               created.push(tx.id);
+              createdTxs.push(tx);
             }
             pushAudit('TX_BATCH_CREATE', null, { batchId: batchId, days: txForm.daysCount, total: amount * txForm.daysCount, ids: created });
+            if (typeof cloudSyncTransaction === 'function') createdTxs.forEach(function (tItem) { cloudSyncTransaction(tItem); });
             toast((state.settings.lang === 'en' ? 'Created batch of ' : 'บันทึกชุดหลายวันสำเร็จ ') + txForm.daysCount + (state.settings.lang === 'en' ? ' entries' : ' รายการ'), 'success');
           } else {
             const tx = {
@@ -7487,10 +7873,11 @@
             };
             state.transactions.unshift(tx);
             pushAudit('TX_CREATE', null, tx);
+            if (typeof cloudSyncTransaction === 'function') cloudSyncTransaction(tx);
             toast(state.settings.lang === 'en' ? 'Entry saved' : 'บันทึกรายการแล้ว', 'success');
           }
           txForm = createEmptyTxForm();
-          persist();
+          persist(false, true);
           updateUndoRedoButtons();
           renderTransactionsTab();
         };
@@ -7583,7 +7970,8 @@
                 tx.deleted = true;
                 pushAudit('TX_DELETE', tx, { id: tx.id, deleted: true });
                 selectedIds.delete(id);
-                persist();
+                persist(false, true);
+                if (typeof cloudSyncTransaction === 'function') cloudSyncTransaction(tx);
                 renderTransactionsTab();
               });
             } else if (act === 'delBatch') {
@@ -7591,9 +7979,11 @@
               const cnt = state.transactions.filter(function (x) { return !x.deleted && x.batchId === bId; }).length;
               confirmDialog((state.settings.lang === 'en' ? 'Delete entire batch (' : 'ต้องการลบทั้งชุด (') + cnt + ')?', function () {
                 snapshotTxsForUndo();
-                state.transactions.forEach(function (x) { if (x.batchId === bId) x.deleted = true; });
+                const changed = [];
+                state.transactions.forEach(function (x) { if (x.batchId === bId) { x.deleted = true; changed.push(x); } });
                 pushAudit('TX_BATCH_DELETE', { batchId: bId, count: cnt }, { deleted: true });
-                persist();
+                persist(false, true);
+                if (typeof cloudSyncTransaction === 'function') changed.forEach(function (cItem) { cloudSyncTransaction(cItem); });
                 renderTransactionsTab();
               });
             }
@@ -8130,6 +8520,7 @@
         });
         state.exportHistory.unshift(rec);
         if (state.exportHistory.length > 200) state.exportHistory.length = 200;
+        if (typeof cloudSyncExportHistory === 'function') cloudSyncExportHistory(rec);
         return rec;
       }
 
@@ -9646,6 +10037,23 @@
                 ((s.customFontDataUrl || s.customFontName) ? '<button type="button" class="btn btn-sm btn-danger" id="btnClearLocalFont">' + C.escapeHtml(t('fontClearCustomBtn')) + '</button>' : '') +
               '</div>' +
             '</div>' +
+            '<div class="font-size-box">' +
+              '<div class="between" style="gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+                '<div><div class="label" style="margin-bottom:2px;font-weight:600;color:var(--text);">' + C.escapeHtml(t('fontSizeTitle')) + '</div>' +
+                '<div class="meta-line">' + C.escapeHtml(t('fontSizeDesc')) + '</div></div>' +
+                '<div class="row" style="gap:6px;">' +
+                  '<strong id="setFontSizeVal" class="tabular" style="min-width:44px;text-align:right;">' + Math.round(C.clampFontScale(s.fontSizeScale) * 100) + '%</strong>' +
+                  '<button type="button" class="btn btn-xs" id="btnResetFontSize">' + C.escapeHtml(t('fontSizeReset')) + '</button>' +
+                '</div>' +
+              '</div>' +
+              '<input id="setFontSizeRange" type="range" min="85" max="135" step="5" value="' + Math.round(C.clampFontScale(s.fontSizeScale) * 100) + '" style="width:100%;accent-color:var(--accent);" aria-label="' + C.escapeHtml(t('fontSizeTitle')) + '" />' +
+              '<div class="font-size-presets">' +
+                [85, 95, 100, 110, 120, 130].map(function (pct) {
+                  const active = Math.round(C.clampFontScale(s.fontSizeScale) * 100) === pct;
+                  return '<button type="button" class="btn btn-xs' + (active ? ' btn-primary' : '') + '" data-font-pct="' + pct + '">' + pct + '%</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
             '<div class="font-preview-box">' +
               '<div class="font-preview-sample">ตัวอย่างฟอนต์ FinTrack Cloud · รายรับ +18,500.00 บาท · รายจ่าย -420.00 บาท</div>' +
               '<div class="font-preview-sub">0123456789 · วันอาทิตย์ที่ 27 ธันวาคม พ.ศ. 2569 · ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>' +
@@ -9862,6 +10270,30 @@
           renderSettingsTab();
           toast(lang === 'en' ? 'Reset to default font' : 'กลับไปใช้ฟอนต์เริ่มต้นแล้ว', 'success');
         };
+        const fsRange = document.getElementById('setFontSizeRange');
+        const fsValEl = document.getElementById('setFontSizeVal');
+        const applyFontPct = function (pct, rerender) {
+          const scale = C.clampFontScale(Number(pct) / 100);
+          state.settings.fontSizeScale = scale;
+          document.documentElement.style.setProperty('--font-scale', String(scale));
+          if (fsValEl) fsValEl.textContent = Math.round(scale * 100) + '%';
+          if (fsRange) fsRange.value = String(Math.round(scale * 100));
+          persist();
+          if (rerender) renderSettingsTab();
+        };
+        if (fsRange) {
+          fsRange.oninput = function () {
+            const scale = C.clampFontScale(Number(fsRange.value) / 100);
+            document.documentElement.style.setProperty('--font-scale', String(scale));
+            if (fsValEl) fsValEl.textContent = Math.round(scale * 100) + '%';
+          };
+          fsRange.onchange = function () { applyFontPct(fsRange.value, true); };
+        }
+        sec.querySelectorAll('[data-font-pct]').forEach(function (b) {
+          b.onclick = function () { applyFontPct(b.getAttribute('data-font-pct'), true); };
+        });
+        const resetFsBtn = document.getElementById('btnResetFontSize');
+        if (resetFsBtn) resetFsBtn.onclick = function () { applyFontPct(100, true); };
 
         sec.querySelectorAll('[data-theme-preset]').forEach(function (card) {
           card.onclick = function () {
@@ -10446,6 +10878,27 @@
         }).join('');
 
         sec.innerHTML =
+          '<div class="panel" id="cloudRealtimePanel">' +
+            '<div class="panel-head"><h3 class="panel-title" style="display:inline-flex;align-items:center;gap:8px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>' + C.escapeHtml(t('cloudTitle')) + '</span></h3></div>' +
+            '<p class="meta-line" style="margin-top:0;margin-bottom:10px;">' + C.escapeHtml(t('cloudDesc')) + '</p>' +
+            '<div id="cloudStatusBox" class="cloud-sync-card"></div>' +
+            '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+              '<button type="button" class="gsi-btn" id="btnCloudConnect">' +
+                '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">' +
+                  '<path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.58-5.15 3.58-8.83z"/>' +
+                  '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.87-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"/>' +
+                  '<path fill="#FBBC05" d="M5.27 14.28a7.2 7.2 0 0 1 0-4.56v-3.1H1.27a12 12 0 0 0 0 10.76l4-3.1z"/>' +
+                  '<path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1c.95-2.85 3.6-4.96 6.73-4.96z"/>' +
+                '</svg>' +
+                '<span>' + C.escapeHtml(t('cloudConnectBtn')) + '</span>' +
+              '</button>' +
+              '<button type="button" class="btn" id="btnCloudPushAll">' + C.escapeHtml(t('cloudPushBtn')) + '</button>' +
+              '<button type="button" class="btn" id="btnCloudPullNow">' + C.escapeHtml(t('cloudPullBtn')) + '</button>' +
+              '<button type="button" class="btn btn-danger hidden" id="btnCloudDisconnect">' + C.escapeHtml(t('cloudDisconnectBtn')) + '</button>' +
+            '</div>' +
+            '<div class="meta-line">' + C.escapeHtml(t('cloudDriveNote')) + '</div>' +
+          '</div>' +
+          '<div class="cloud-divider">Google Drive · Backup & Attachments Only</div>' +
           '<div class="panel" id="driveSyncPanel">' +
             '<div class="panel-head"><h3 class="panel-title">' + C.escapeHtml(t('driveTitle')) + '</h3></div>' +
             '<p class="meta-line" style="margin-top:0;margin-bottom:12px;">' + C.escapeHtml(t('driveDesc')) + '</p>' +
@@ -10488,7 +10941,16 @@
             '</div>' +
           '</div>';
 
+        updateCloudStatusUi();
         updateDriveStatusUi();
+        const bCloudConn = document.getElementById('btnCloudConnect');
+        if (bCloudConn) bCloudConn.onclick = connectCloudRealtime;
+        const bCloudDisc = document.getElementById('btnCloudDisconnect');
+        if (bCloudDisc) bCloudDisc.onclick = disconnectCloudRealtime;
+        const bCloudPush = document.getElementById('btnCloudPushAll');
+        if (bCloudPush) bCloudPush.onclick = function () { pushAllLocalToCloud(true); };
+        const bCloudPull = document.getElementById('btnCloudPullNow');
+        if (bCloudPull) bCloudPull.onclick = function () { pullAllFromCloudNow(true); };
         document.getElementById('btnSaveDriveClientId').onclick = function () {
           const check = C.validateGoogleClientId(document.getElementById('driveClientIdInput').value);
           if (!check.ok && check.reason !== 'empty') {
@@ -10496,7 +10958,7 @@
             return;
           }
           state.settings.googleClientId = check.value;
-          persist(true);
+          persist(true, false);
           toast(t('driveClientIdSaved'), 'success');
         };
         document.getElementById('btnDriveConnect').onclick = connectGoogleDrive;
@@ -10992,6 +11454,21 @@
         document.getElementById('driveSessionBtn').onclick = function () {
           switchTab('drive');
         };
+        const cloudBtnTop = document.getElementById('cloudSessionBtn');
+        if (cloudBtnTop) cloudBtnTop.onclick = function () {
+          switchTab('drive');
+        };
+        const loginCloudBtn = document.getElementById('btnLoginCloudSync');
+        if (loginCloudBtn) loginCloudBtn.onclick = function () {
+          if (typeof connectCloudRealtime === 'function') connectCloudRealtime();
+        };
+        updateCloudStatusUi();
+        window.addEventListener('fintrack-cloud-ready', function () {
+          if (typeof initCloudBridgeHooks === 'function') initCloudBridgeHooks();
+        });
+        if (window.FinTrackCloud && typeof initCloudBridgeHooks === 'function') {
+          initCloudBridgeHooks();
+        }
         document.getElementById('btnUndo').onclick = performUndo;
         document.getElementById('btnRedo').onclick = performRedo;
         document.getElementById('modalCloseBtn').onclick = closeModal;
@@ -11208,8 +11685,682 @@
         clockTimer = setInterval(updateClocksAndSession, 1000);
       }
 
+      // ---- Firebase Firestore Realtime Cross-Device Sync Controller ----
+      const cloudSync = {
+        status: 'offline', // 'offline' | 'syncing' | 'live' | 'error'
+        user: null,
+        lastSyncAt: null,
+        errorMsg: '',
+        wsTimer: null,
+        applyingRemote: false,
+        hooksBound: false
+      };
+
+      function updateCloudStatusUi() {
+        const dot = document.getElementById('cloudSessionDot');
+        const lbl = document.getElementById('cloudSessionLabel');
+        const lDot = document.getElementById('loginCloudDot');
+        const lLbl = document.getElementById('lblLoginCloudSync');
+        const statusKey = cloudSync.status === 'live' ? 'cloudLive' : (cloudSync.status === 'syncing' ? 'cloudSyncing' : (cloudSync.status === 'error' ? 'cloudError' : 'cloudNotConnected'));
+        const dotCls = cloudSync.status === 'live' ? 'cloud-dot live' : (cloudSync.status === 'syncing' ? 'cloud-dot syncing' : (cloudSync.status === 'error' ? 'cloud-dot error' : 'cloud-dot'));
+        if (dot) dot.className = dotCls;
+        if (lbl) lbl.textContent = t(statusKey);
+        if (lDot) lDot.className = dotCls;
+        if (lLbl) lLbl.textContent = cloudSync.user ? (t('cloudLive') + ' · ' + (cloudSync.user.email || '')) : t('cloudLoginBtn');
+
+        const box = document.getElementById('cloudStatusBox');
+        if (box) {
+          const emailLine = cloudSync.user ? ('<div class="meta-line">' + C.escapeHtml(t('cloudSignedInAs')) + ': <strong>' + C.escapeHtml(cloudSync.user.email || cloudSync.user.uid) + '</strong></div>') : '';
+          const tsLine = cloudSync.lastSyncAt ? ('<div class="meta-line tabular">' + C.escapeHtml(t('cloudLastSync')) + ': ' + renderFormattedDateTimeHtml(cloudSync.lastSyncAt, 'driveSync') + '</div>') : '';
+          const errLine = cloudSync.errorMsg ? ('<div class="meta-line" style="color:var(--expense);">' + C.escapeHtml(cloudSync.errorMsg) + '</div>') : '';
+          box.innerHTML =
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<span class="' + dotCls + '"></span>' +
+              '<strong>' + C.escapeHtml(t(statusKey)) + '</strong>' +
+            '</div>' +
+            '<div>' + emailLine + tsLine + errLine + '</div>';
+        }
+        const bConn = document.getElementById('btnCloudConnect');
+        const bDisc = document.getElementById('btnCloudDisconnect');
+        const bPush = document.getElementById('btnCloudPushAll');
+        const bPull = document.getElementById('btnCloudPullNow');
+        const connected = Boolean(cloudSync.user);
+        if (bConn) bConn.classList.toggle('hidden', connected);
+        if (bDisc) bDisc.classList.toggle('hidden', !connected);
+        if (bPush) bPush.disabled = !connected;
+        if (bPull) bPull.disabled = !connected;
+      }
+
+      function scheduleCloudWorkspaceSync() {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud) return;
+        if (cloudSync.wsTimer) clearTimeout(cloudSync.wsTimer);
+        cloudSync.wsTimer = setTimeout(async function () {
+          if (!cloudSync.user || cloudSync.applyingRemote) return;
+          try {
+            cloudSync.status = 'syncing';
+            updateCloudStatusUi();
+            const u = currentUser();
+            const actor = u ? (u.displayName + ' (' + u.username + ')') : (cloudSync.user.email || 'cloud');
+            const payload = C.buildCloudWorkspacePayload(state, cloudSync.user.uid, actor);
+            await window.FinTrackCloud.upsertWorkspace(cloudSync.user.uid, payload);
+            cloudSync.status = 'live';
+            cloudSync.lastSyncAt = new Date().toISOString();
+            cloudSync.errorMsg = '';
+            updateCloudStatusUi();
+          } catch (err) {
+            cloudSync.status = 'error';
+            cloudSync.errorMsg = String((err && err.message) || err);
+            updateCloudStatusUi();
+          }
+        }, 1000);
+      }
+
+      async function cloudSyncTransaction(tx) {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud || !tx || !tx.id) return;
+        try {
+          const payload = C.buildCloudTransactionPayload(tx, cloudSync.user.uid);
+          if (payload) await window.FinTrackCloud.upsertTransaction(cloudSync.user.uid, tx.id, payload);
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } catch (err) {
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      async function cloudSyncFavorite(fav) {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud || !fav || !fav.id) return;
+        try {
+          const payload = C.buildCloudFavoritePayload(fav, cloudSync.user.uid);
+          if (payload) await window.FinTrackCloud.upsertFavorite(cloudSync.user.uid, fav.id, payload);
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } catch (err) {
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      async function cloudSyncFavoritesBatch(favs) {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud || !Array.isArray(favs) || !favs.length) return;
+        try {
+          const pairs = favs.filter(function (f) { return f && f.id; }).map(function (f) {
+            return { id: f.id, payload: C.buildCloudFavoritePayload(f, cloudSync.user.uid) };
+          });
+          await window.FinTrackCloud.upsertFavoritesBatch(cloudSync.user.uid, pairs);
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } catch (err) {
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      async function cloudDeleteFavorite(favId) {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud || !favId) return;
+        try {
+          await window.FinTrackCloud.deleteFavorite(cloudSync.user.uid, favId);
+        } catch (err) {
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      async function cloudSyncExportHistory(rec) {
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud || !rec || !rec.id) return;
+        try {
+          const payload = C.buildCloudExportHistoryPayload(rec, cloudSync.user.uid);
+          if (payload) await window.FinTrackCloud.upsertExportHistory(cloudSync.user.uid, rec.id, payload);
+        } catch (err) {
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      function isUserActivelyTyping() {
+        const ae = document.activeElement;
+        if (!ae) return false;
+        const tag = (ae.tagName || '').toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      }
+
+      function mergeCloudWorkspace(data) {
+        if (!data || typeof data !== 'object') return;
+        cloudSync.applyingRemote = true;
+        try {
+          if (data.settings && typeof data.settings === 'object') {
+            const localFontDataUrl = state.settings.customFontDataUrl || '';
+            const localGemini = state.settings.geminiApiKey || '';
+            state.settings = Object.assign({}, DEFAULT_SETTINGS, state.settings, data.settings, {
+              fontSizeScale: C.clampFontScale(data.settings.fontSizeScale != null ? data.settings.fontSizeScale : state.settings.fontSizeScale),
+              customFontDataUrl: data.settings.customFontDataUrl || localFontDataUrl,
+              geminiApiKey: localGemini
+            });
+          }
+          if (data.categories && typeof data.categories === 'object') {
+            if (Array.isArray(data.categories.income)) CATEGORIES.income = data.categories.income.slice();
+            if (Array.isArray(data.categories.expense)) CATEGORIES.expense = data.categories.expense.slice();
+            state.categories = { income: CATEGORIES.income.slice(), expense: CATEGORIES.expense.slice() };
+          }
+          if (Array.isArray(data.users) && data.users.length > 0) {
+            state.users = C.normalizeUserIds(data.users);
+          }
+          persist(true, true);
+          applyTheme();
+          renderChrome();
+          if (session && !isUserActivelyTyping()) renderActiveTab();
+          cloudSync.lastSyncAt = new Date().toISOString();
+          cloudSync.status = 'live';
+          cloudSync.errorMsg = '';
+          updateCloudStatusUi();
+        } finally {
+          cloudSync.applyingRemote = false;
+        }
+      }
+
+      function mergeCloudTransactions(docsList) {
+        if (!Array.isArray(docsList)) return;
+        cloudSync.applyingRemote = true;
+        try {
+          // Preserve any local-only base64 dataUrl previews for matching attachment IDs
+          const localAttMap = {};
+          (state.transactions || []).forEach(function (tx) {
+            (tx.attachments || []).forEach(function (a) {
+              if (a && a.id && a.dataUrl) localAttMap[a.id] = a.dataUrl;
+            });
+          });
+          state.transactions = docsList.map(function (d) {
+            const atts = (Array.isArray(d.attachmentsMeta) ? d.attachmentsMeta : []).map(function (a) {
+              return Object.assign({}, a, localAttMap[a.id] ? { dataUrl: localAttMap[a.id] } : {});
+            });
+            return {
+              id: d.id,
+              date: d.date || '',
+              time: d.time || '',
+              type: d.type === 'income' ? 'income' : 'expense',
+              category: d.category || '',
+              title: d.title || '',
+              baseTitle: d.baseTitle || d.title || '',
+              details: d.details || '',
+              amount: Number(d.amount) || 0,
+              units: Array.isArray(d.units) ? d.units : [],
+              location: d.location || null,
+              attachments: atts,
+              batchId: d.batchId || null,
+              deleted: Boolean(d.deleted),
+              deletedAt: d.deletedAt || null,
+              createdBy: d.createdBy || ''
+            };
+          }).sort(function (a, b) {
+            return String(b.date + ' ' + (b.time || '')).localeCompare(String(a.date + ' ' + (a.time || '')));
+          });
+          persist(true, true);
+          if (session && !isUserActivelyTyping() && activeTab !== 'settings') renderActiveTab();
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } finally {
+          cloudSync.applyingRemote = false;
+        }
+      }
+
+      function mergeCloudFavorites(docsList) {
+        if (!Array.isArray(docsList)) return;
+        cloudSync.applyingRemote = true;
+        try {
+          state.favorites = C.sortFavoritesByOrder(docsList.map(function (d) {
+            return C.normalizeFavoriteItem(Object.assign({}, d, {
+              createdAt: d.clientCreatedAt || undefined,
+              updatedAt: d.clientUpdatedAt || undefined
+            }));
+          }));
+          persist(true, true);
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } finally {
+          cloudSync.applyingRemote = false;
+        }
+      }
+
+      function mergeCloudExportHistory(docsList) {
+        if (!Array.isArray(docsList)) return;
+        cloudSync.applyingRemote = true;
+        try {
+          state.exportHistory = docsList.slice().sort(function (a, b) {
+            return String(b.exportedAt || '').localeCompare(String(a.exportedAt || ''));
+          });
+          persist(true, true);
+          if (session && activeTab === 'export' && !isUserActivelyTyping()) renderExportTab();
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+        } finally {
+          cloudSync.applyingRemote = false;
+        }
+      }
+
+      async function pushAllLocalToCloud(showToast) {
+        if (!cloudSync.user || !window.FinTrackCloud) return;
+        try {
+          cloudSync.status = 'syncing';
+          updateCloudStatusUi();
+          const uid = cloudSync.user.uid;
+          const u = currentUser();
+          const actor = u ? (u.displayName + ' (' + u.username + ')') : (cloudSync.user.email || 'cloud');
+          await window.FinTrackCloud.upsertWorkspace(uid, C.buildCloudWorkspacePayload(state, uid, actor));
+          const txPairs = (state.transactions || []).filter(function (x) { return x && x.id; }).map(function (tx) {
+            return { id: tx.id, payload: C.buildCloudTransactionPayload(tx, uid) };
+          });
+          const favPairs = (state.favorites || []).filter(function (x) { return x && x.id; }).map(function (fav) {
+            return { id: fav.id, payload: C.buildCloudFavoritePayload(fav, uid) };
+          });
+          const histPairs = (state.exportHistory || []).filter(function (x) { return x && x.id; }).map(function (rec) {
+            return { id: rec.id, payload: C.buildCloudExportHistoryPayload(rec, uid) };
+          });
+          await window.FinTrackCloud.uploadCollectionsBatch(uid, txPairs, favPairs, histPairs);
+          cloudSync.status = 'live';
+          cloudSync.lastSyncAt = new Date().toISOString();
+          cloudSync.errorMsg = '';
+          updateCloudStatusUi();
+          if (showToast) toast(state.settings.lang === 'en' ? 'Uploaded all local data to Cloud Realtime' : 'อัปโหลดข้อมูลทั้งหมดขึ้น Cloud Realtime เรียบร้อยแล้ว', 'success');
+        } catch (err) {
+          cloudSync.status = 'error';
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+          if (showToast) toast('Cloud sync error: ' + cloudSync.errorMsg, 'error');
+        }
+      }
+
+      async function attachCloudListenersForUser(user) {
+        if (!user || !window.FinTrackCloud) return;
+        cloudSync.user = user;
+        cloudSync.status = 'syncing';
+        updateCloudStatusUi();
+        try {
+          const exists = await window.FinTrackCloud.workspaceExists(user.uid);
+          if (!exists) {
+            await pushAllLocalToCloud(false);
+          }
+          window.FinTrackCloud.subscribeWorkspace(user.uid, {
+            onWorkspace: mergeCloudWorkspace,
+            onTransactions: mergeCloudTransactions,
+            onFavorites: mergeCloudFavorites,
+            onExportHistory: mergeCloudExportHistory,
+            onError: function (err) {
+              cloudSync.status = 'error';
+              cloudSync.errorMsg = String((err && err.message) || err);
+              updateCloudStatusUi();
+            }
+          });
+          cloudSync.status = 'live';
+          cloudSync.errorMsg = '';
+          updateCloudStatusUi();
+        } catch (err) {
+          cloudSync.status = 'error';
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        }
+      }
+
+      async function pullAllFromCloudNow(showToast) {
+        if (!cloudSync.user || !window.FinTrackCloud) return;
+        try {
+          cloudSync.status = 'syncing';
+          updateCloudStatusUi();
+          const snap = await window.FinTrackCloud.fetchAllOnce(cloudSync.user.uid);
+          if (snap.workspace) mergeCloudWorkspace(snap.workspace);
+          if (Array.isArray(snap.transactions)) mergeCloudTransactions(snap.transactions);
+          if (Array.isArray(snap.favorites)) mergeCloudFavorites(snap.favorites);
+          if (Array.isArray(snap.exportHistory)) mergeCloudExportHistory(snap.exportHistory);
+          cloudSync.status = 'live';
+          cloudSync.lastSyncAt = new Date().toISOString();
+          updateCloudStatusUi();
+          if (showToast) toast(state.settings.lang === 'en' ? 'Synced latest data from Cloud' : 'ดึงข้อมูลล่าสุดจาก Cloud Realtime เรียบร้อยแล้ว', 'success');
+        } catch (err) {
+          cloudSync.status = 'error';
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+          if (showToast) toast('Cloud pull error: ' + cloudSync.errorMsg, 'error');
+        }
+      }
+
+      async function connectCloudRealtime() {
+        if (!window.FinTrackCloud) {
+          toast(state.settings.lang === 'en' ? 'Cloud module is still loading. Please try again in a second.' : 'กำลังโหลดโมดูล Cloud กรุณาลองอีกครั้งสักครู่', 'info');
+          return;
+        }
+        try {
+          cloudSync.status = 'syncing';
+          updateCloudStatusUi();
+          const user = await window.FinTrackCloud.signInWithGoogle();
+          if (user) {
+            await attachCloudListenersForUser(user);
+            toast(state.settings.lang === 'en' ? 'Connected to Cloud Realtime' : 'เชื่อมต่อ Cloud Realtime สำเร็จ ข้อมูลทุกเครื่องจะซิงค์สดอัตโนมัติ', 'success');
+          }
+        } catch (err) {
+          cloudSync.status = 'error';
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+          toast('Cloud sign-in failed: ' + cloudSync.errorMsg, 'error');
+        }
+      }
+
+      async function disconnectCloudRealtime() {
+        if (!window.FinTrackCloud) return;
+        try {
+          window.FinTrackCloud.unsubscribeAll();
+          await window.FinTrackCloud.signOut();
+        } catch (_) {}
+        cloudSync.user = null;
+        cloudSync.status = 'offline';
+        cloudSync.errorMsg = '';
+        updateCloudStatusUi();
+        toast(state.settings.lang === 'en' ? 'Disconnected from Cloud Realtime' : 'ออกจากระบบ Cloud Realtime แล้ว', 'info');
+      }
+
+      function initCloudBridgeHooks() {
+        if (cloudSync.hooksBound || !window.FinTrackCloud) return;
+        cloudSync.hooksBound = true;
+        window.FinTrackCloud.onAuthChange(function (user) {
+          if (user) {
+            attachCloudListenersForUser(user);
+          } else {
+            cloudSync.user = null;
+            cloudSync.status = 'offline';
+            updateCloudStatusUi();
+          }
+        });
+      }
+
       boot();
     })();
+  </script>
+  <!-- Firebase Modular Web SDK v11.4.0 ESM Bridge (Zero-Build compatible) -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      onAuthStateChanged,
+      signInWithPopup,
+      signOut
+    } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+    import {
+      initializeFirestore,
+      getFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      getDoc,
+      getDocFromServer,
+      getDocs,
+      setDoc,
+      deleteDoc,
+      collection,
+      query,
+      where,
+      limit,
+      onSnapshot,
+      writeBatch,
+      serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+    const OperationType = {
+      CREATE: 'create',
+      UPDATE: 'update',
+      DELETE: 'delete',
+      LIST: 'list',
+      GET: 'get',
+      WRITE: 'write'
+    };
+
+    try {
+      const cfgRes = await fetch('./firebase-applet-config.json');
+      if (!cfgRes.ok) throw new Error('firebase-applet-config.json unavailable (' + cfgRes.status + ')');
+      const cfg = await cfgRes.json();
+      const app = initializeApp(cfg);
+      const auth = getAuth(app);
+      const googleProvider = new GoogleAuthProvider();
+      let db;
+      try {
+        db = initializeFirestore(
+          app,
+          { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
+          cfg.firestoreDatabaseId
+        );
+      } catch (_) {
+        db = getFirestore(app, cfg.firestoreDatabaseId);
+      }
+
+      function handleFirestoreError(error, operationType, path) {
+        const u = auth.currentUser;
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          authInfo: {
+            userId: u ? u.uid : null,
+            email: u ? u.email : null,
+            emailVerified: u ? u.emailVerified : null,
+            isAnonymous: u ? u.isAnonymous : null,
+            tenantId: u ? u.tenantId : null,
+            providerInfo: (u && Array.isArray(u.providerData)) ? u.providerData.map(p => ({ providerId: p.providerId, email: p.email })) : []
+          },
+          operationType,
+          path
+        };
+        console.error('Firestore Error: ', JSON.stringify(errInfo));
+        throw new Error(JSON.stringify(errInfo));
+      }
+
+      async function testConnection() {
+        try {
+          await getDocFromServer(doc(db, 'test', 'connection'));
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration.');
+          }
+        }
+      }
+      testConnection();
+
+      let unsubs = [];
+      function unsubscribeAll() {
+        unsubs.forEach(fn => { try { fn(); } catch (_) {} });
+        unsubs = [];
+      }
+
+      function safeId(id) {
+        return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128) || ('id_' + Date.now());
+      }
+
+      window.FinTrackCloud = {
+        onAuthChange(cb) {
+          return onAuthStateChanged(auth, (user) => {
+            cb(user ? { uid: user.uid, email: user.email, displayName: user.displayName, emailVerified: user.emailVerified } : null);
+          });
+        },
+        async signInWithGoogle() {
+          const cred = await signInWithPopup(auth, googleProvider);
+          const u = cred.user;
+          return u ? { uid: u.uid, email: u.email, displayName: u.displayName, emailVerified: u.emailVerified } : null;
+        },
+        async signOut() {
+          unsubscribeAll();
+          await signOut(auth);
+        },
+        unsubscribeAll,
+        async workspaceExists(ownerUid) {
+          const path = 'workspaces/' + ownerUid;
+          try {
+            const snap = await getDoc(doc(db, 'workspaces', ownerUid));
+            return snap.exists();
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, path);
+          }
+        },
+        async upsertWorkspace(ownerUid, payload) {
+          const path = 'workspaces/' + ownerUid;
+          try {
+            const ref = doc(db, 'workspaces', ownerUid);
+            const snap = await getDoc(ref);
+            const data = snap.exists()
+              ? Object.assign({}, payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+              : Object.assign({}, payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            await setDoc(ref, data);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          }
+        },
+        async upsertTransaction(ownerUid, txId, payload) {
+          const id = safeId(txId);
+          const path = 'workspaces/' + ownerUid + '/transactions/' + id;
+          try {
+            const ref = doc(db, 'workspaces', ownerUid, 'transactions', id);
+            const snap = await getDoc(ref);
+            const data = snap.exists()
+              ? Object.assign({}, payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+              : Object.assign({}, payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            await setDoc(ref, data);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          }
+        },
+        async upsertFavorite(ownerUid, favId, payload) {
+          const id = safeId(favId);
+          const path = 'workspaces/' + ownerUid + '/favorites/' + id;
+          try {
+            const ref = doc(db, 'workspaces', ownerUid, 'favorites', id);
+            const snap = await getDoc(ref);
+            const data = snap.exists()
+              ? Object.assign({}, payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+              : Object.assign({}, payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            await setDoc(ref, data);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          }
+        },
+        async upsertFavoritesBatch(ownerUid, pairs) {
+          const path = 'workspaces/' + ownerUid + '/favorites';
+          try {
+            for (let i = 0; i < pairs.length; i += 400) {
+              const batch = writeBatch(db);
+              const chunk = pairs.slice(i, i + 400);
+              for (const item of chunk) {
+                const id = safeId(item.id);
+                const ref = doc(db, 'workspaces', ownerUid, 'favorites', id);
+                const snap = await getDoc(ref);
+                const data = snap.exists()
+                  ? Object.assign({}, item.payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+                  : Object.assign({}, item.payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+                batch.set(ref, data);
+              }
+              await batch.commit();
+            }
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          }
+        },
+        async deleteFavorite(ownerUid, favId) {
+          const id = safeId(favId);
+          const path = 'workspaces/' + ownerUid + '/favorites/' + id;
+          try {
+            await deleteDoc(doc(db, 'workspaces', ownerUid, 'favorites', id));
+          } catch (err) {
+            handleFirestoreError(err, OperationType.DELETE, path);
+          }
+        },
+        async upsertExportHistory(ownerUid, histId, payload) {
+          const id = safeId(histId);
+          const path = 'workspaces/' + ownerUid + '/exportHistory/' + id;
+          try {
+            const ref = doc(db, 'workspaces', ownerUid, 'exportHistory', id);
+            await setDoc(ref, Object.assign({}, payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, path);
+          }
+        },
+        async uploadCollectionsBatch(ownerUid, txPairs, favPairs, histPairs) {
+          const allOps = [
+            ...txPairs.map(p => ({ col: 'transactions', id: safeId(p.id), payload: p.payload })),
+            ...favPairs.map(p => ({ col: 'favorites', id: safeId(p.id), payload: p.payload })),
+            ...histPairs.map(p => ({ col: 'exportHistory', id: safeId(p.id), payload: p.payload }))
+          ];
+          const path = 'workspaces/' + ownerUid;
+          try {
+            for (let i = 0; i < allOps.length; i += 400) {
+              const batch = writeBatch(db);
+              const chunk = allOps.slice(i, i + 400);
+              for (const op of chunk) {
+                const ref = doc(db, 'workspaces', ownerUid, op.col, op.id);
+                const snap = op.col === 'exportHistory' ? null : await getDoc(ref);
+                if (op.col === 'exportHistory') {
+                  batch.set(ref, Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+                } else {
+                  const data = (snap && snap.exists())
+                    ? Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+                    : Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+                  batch.set(ref, data);
+                }
+              }
+              await batch.commit();
+            }
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          }
+        },
+        async fetchAllOnce(ownerUid) {
+          try {
+            const wsSnap = await getDoc(doc(db, 'workspaces', ownerUid));
+            const txSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'transactions'), where('ownerId', '==', ownerUid), limit(2000)));
+            const favSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'favorites'), where('ownerId', '==', ownerUid), limit(500)));
+            const histSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'exportHistory'), where('ownerId', '==', ownerUid), limit(200)));
+            return {
+              workspace: wsSnap.exists() ? wsSnap.data() : null,
+              transactions: txSnap.docs.map(d => Object.assign({ id: d.id }, d.data())),
+              favorites: favSnap.docs.map(d => Object.assign({ id: d.id }, d.data())),
+              exportHistory: histSnap.docs.map(d => Object.assign({ id: d.id }, d.data()))
+            };
+          } catch (err) {
+            handleFirestoreError(err, OperationType.LIST, 'workspaces/' + ownerUid);
+          }
+        },
+        subscribeWorkspace(ownerUid, callbacks) {
+          unsubscribeAll();
+          const wsRef = doc(db, 'workspaces', ownerUid);
+          unsubs.push(onSnapshot(wsRef, (snap) => {
+            if (snap.exists() && callbacks.onWorkspace) callbacks.onWorkspace(snap.data());
+          }, (err) => {
+            if (callbacks.onError) callbacks.onError(err);
+            handleFirestoreError(err, OperationType.GET, 'workspaces/' + ownerUid);
+          }));
+
+          const txQ = query(collection(db, 'workspaces', ownerUid, 'transactions'), where('ownerId', '==', ownerUid), limit(2000));
+          unsubs.push(onSnapshot(txQ, (snap) => {
+            if (callbacks.onTransactions) callbacks.onTransactions(snap.docs.map(d => Object.assign({ id: d.id }, d.data())));
+          }, (err) => {
+            if (callbacks.onError) callbacks.onError(err);
+            handleFirestoreError(err, OperationType.LIST, 'workspaces/' + ownerUid + '/transactions');
+          }));
+
+          const favQ = query(collection(db, 'workspaces', ownerUid, 'favorites'), where('ownerId', '==', ownerUid), limit(500));
+          unsubs.push(onSnapshot(favQ, (snap) => {
+            if (callbacks.onFavorites) callbacks.onFavorites(snap.docs.map(d => Object.assign({ id: d.id }, d.data())));
+          }, (err) => {
+            if (callbacks.onError) callbacks.onError(err);
+            handleFirestoreError(err, OperationType.LIST, 'workspaces/' + ownerUid + '/favorites');
+          }));
+
+          const histQ = query(collection(db, 'workspaces', ownerUid, 'exportHistory'), where('ownerId', '==', ownerUid), limit(200));
+          unsubs.push(onSnapshot(histQ, (snap) => {
+            if (callbacks.onExportHistory) callbacks.onExportHistory(snap.docs.map(d => Object.assign({ id: d.id }, d.data())));
+          }, (err) => {
+            if (callbacks.onError) callbacks.onError(err);
+            handleFirestoreError(err, OperationType.LIST, 'workspaces/' + ownerUid + '/exportHistory');
+          }));
+        }
+      };
+
+      window.dispatchEvent(new CustomEvent('fintrack-cloud-ready'));
+    } catch (initErr) {
+      console.warn('FinTrack Cloud init skipped:', initErr && initErr.message ? initErr.message : initErr);
+    }
   </script>
 </body>
 </html>

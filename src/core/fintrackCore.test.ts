@@ -886,3 +886,341 @@ test('formatByteSize formats bytes, KB, MB, and GB cleanly with edge cases', () 
   assert.equal(C.formatByteSize('bad'), '0 B');
 });
 
+test('normalizeFavoriteItem, findFavoriteConflict, and restoreFavoriteItem handle CRUD, conflicts, and timestamps', () => {
+  const now = '2026-12-30T10:00:00.000Z';
+  const norm = C.normalizeFavoriteItem({
+    title: '  กาแฟเย็น 2 แก้ว  ',
+    details: 'หวานน้อย',
+    category: 'อาหารและเครื่องดื่ม',
+    type: 'expense',
+    amount: '120.5',
+    locationName: 'สยามพารากอน',
+    lat: '13.74621234',
+    lng: '100.53478912',
+  }, now);
+  assert.equal(norm.title, 'กาแฟเย็น 2 แก้ว');
+  assert.equal(norm.lat, 13.746212);
+  assert.equal(norm.lng, 100.534789);
+  assert.equal(norm.amount, 120.5);
+  assert.equal(norm.mapsUrl, 'https://www.google.com/maps?q=13.746212,100.534789');
+  assert.equal(norm.createdAt, now);
+  assert.equal(norm.updatedAt, now);
+  assert.equal(norm.restoredAt, null);
+  assert.equal(norm.deleted, false);
+
+  const active = {
+    id: 'fav-1', title: 'กาแฟเย็น 2 แก้ว', details: 'หวานน้อย',
+    category: 'อาหารและเครื่องดื่ม', type: 'expense', amount: 120,
+    locationName: 'สยามพารากอน', lat: 13.7462, lng: 100.5347,
+    createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+    restoredAt: null, deleted: false, deletedAt: null,
+  };
+  const delExact = { ...active, id: 'fav-2', deleted: true, deletedAt: '2026-12-10T00:00:00.000Z' };
+  const delDiff = { ...active, id: 'fav-3', title: '  กาแฟเย็น   2 แก้ว ', details: 'ไม่หวาน', amount: 130, deleted: true, deletedAt: '2026-12-12T00:00:00.000Z' };
+  const delNoConflict = { ...active, id: 'fav-4', title: 'ค่าทางด่วน', deleted: true, deletedAt: '2026-12-15T00:00:00.000Z' };
+
+  const cExact = C.findFavoriteConflict([active, delExact], delExact);
+  assert.ok(cExact);
+  assert.equal(cExact.match.id, 'fav-1');
+  assert.equal(cExact.exactMatch, true);
+
+  const cDiff = C.findFavoriteConflict([active, delDiff], delDiff);
+  assert.ok(cDiff);
+  assert.equal(cDiff.match.id, 'fav-1');
+  assert.equal(cDiff.exactMatch, false);
+
+  assert.equal(C.findFavoriteConflict([active, delNoConflict], delNoConflict), null);
+  assert.equal(C.findFavoriteConflict([delExact, delDiff], delExact), null);
+
+  // Overwrite merges into existing active row, removes deleted duplicate, sets restoredAt
+  const tRestore = '2026-12-30T12:00:00.000Z';
+  const rOver = C.restoreFavoriteItem([active, delDiff], 'fav-3', 'overwrite', 'fav-1', tRestore);
+  assert.equal(rOver.overwritten, true);
+  assert.equal(rOver.favorites.length, 1);
+  assert.equal(rOver.favorites[0].id, 'fav-1');
+  assert.equal(rOver.favorites[0].details, 'ไม่หวาน');
+  assert.equal(rOver.favorites[0].amount, 130);
+  assert.equal(rOver.favorites[0].restoredAt, tRestore);
+  assert.equal(rOver.favorites[0].deleted, false);
+
+  // Keep both retains both active rows and sets restoredAt on the restored row
+  const rBoth = C.restoreFavoriteItem([active, delDiff], 'fav-3', 'both', 'fav-1', tRestore);
+  assert.equal(rBoth.overwritten, false);
+  assert.equal(rBoth.favorites.length, 2);
+  const restoredItem = rBoth.favorites.find((x: { id: string }) => x.id === 'fav-3');
+  assert.equal(restoredItem.deleted, false);
+  assert.equal(restoredItem.deletedAt, null);
+  assert.equal(restoredItem.restoredAt, tRestore);
+});
+
+test('buildExportHistoryRecord computes totals, date bounds, metadata, and caps snapshot items at 500', () => {
+  const big = Array.from({ length: 505 }, (_, i) => ({
+    id: 'tx-' + i,
+    date: i === 0 ? '2026-01-05' : (i === 504 ? '2026-12-28' : '2026-06-15'),
+    time: '09:00',
+    title: 'รายการ ' + i,
+    details: 'รายละเอียด',
+    category: 'อาหาร',
+    type: i % 2 === 0 ? 'income' : 'expense',
+    amount: i % 2 === 0 ? 100 : 40,
+    location: { place: 'BKK', lat: 13.75, lng: 100.5 },
+    attachments: [{ name: 'slip.png' }],
+  }));
+  const rec = C.buildExportHistoryRecord({
+    format: 'PDF',
+    fileName: 'fintrack-export-2026-12-30.locked.pdf',
+    source: 'filtered',
+    protected: true,
+    filterSummary: 'ประเภท: ทั้งหมด',
+    columns: ['date', 'title', 'amount'],
+    exportOptions: { showTitle: true, showTotals: true },
+    exportedBy: 'admin',
+    byteSize: 24500,
+    items: big,
+  });
+  assert.equal(rec.itemCount, 505);
+  assert.equal(rec.items.length, 500);
+  assert.equal(rec.truncated, true);
+  assert.equal(rec.protected, true);
+  assert.equal(rec.dateMin, '2026-01-05');
+  assert.equal(rec.dateMax, '2026-12-28');
+  assert.equal(rec.totalIncome, 253 * 100);
+  assert.equal(rec.totalExpense, 252 * 40);
+  assert.equal(rec.net, 25300 - 10080);
+  assert.equal(rec.byteSize, 24500);
+  assert.deepEqual(Array.from(rec.items[0].attachments), ['slip.png']);
+});
+
+test('md5Bytes matches RFC 1321 test vectors and rc4Bytes round-trips symmetrically', () => {
+  const enc = new TextEncoder();
+  const toHex = (b: Uint8Array) => Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join('');
+  assert.equal(toHex(C.md5Bytes(enc.encode(''))), 'd41d8cd98f00b204e9800998ecf8427e');
+  assert.equal(toHex(C.md5Bytes(enc.encode('abc'))), '900150983cd24fb0d6963f7d28e17f72');
+  assert.equal(toHex(C.md5Bytes(enc.encode('message digest'))), 'f96b697d7cb7938d525a2f31aaf161d0');
+
+  const key = enc.encode('FinTrackSecretKey');
+  const plain = enc.encode('ทดสอบภาษาไทยและตัวเลข 12345.67');
+  const cipher = C.rc4Bytes(key, plain);
+  assert.notDeepEqual(Array.from(cipher), Array.from(plain));
+  const decrypted = C.rc4Bytes(key, cipher);
+  assert.equal(new TextDecoder().decode(decrypted), 'ทดสอบภาษาไทยและตัวเลข 12345.67');
+});
+
+test('buildPdfFromJpegPages creates valid plain and 128-bit RC4 encrypted PDF 1.4 with decryptable streams', () => {
+  const fakeJpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0xFF, 0xD9]);
+  const fileId = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  const page = { jpegBytes: fakeJpeg, widthPx: 1240, heightPx: 1754 };
+
+  const plainPdf = C.buildPdfFromJpegPages([page], '', fileId);
+  const plainText = new TextDecoder('latin1').decode(plainPdf);
+  assert.ok(plainText.startsWith('%PDF-1.4\n'));
+  assert.ok(!plainText.includes('/Encrypt'));
+  assert.ok(plainText.includes('q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'));
+  assert.ok(plainText.endsWith('%%EOF\n'));
+
+  const pw = 'Secret123!';
+  const encPdf = C.buildPdfFromJpegPages([page], pw, fileId);
+  const encText = new TextDecoder('latin1').decode(encPdf);
+  assert.ok(encText.startsWith('%PDF-1.4\n'));
+  assert.ok(encText.includes('/Filter /Standard /V 2 /R 3 /Length 128'));
+  assert.ok(encText.includes('/Encrypt 6 0 R'));
+  assert.ok(!encText.includes('q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'));
+
+  // Validate xref byte offsets point directly to each object header
+  const xrefIdx = encText.indexOf('\nxref\n');
+  assert.ok(xrefIdx > 0);
+  const xrefLines = encText.slice(xrefIdx + 6).split('\n');
+  const count = Number(xrefLines[0].split(' ')[1]);
+  assert.equal(count, 7); // 0..6 (Catalog, Pages, Page, Image, Content, Encrypt)
+  for (let objId = 1; objId < count; objId++) {
+    const off = Number(xrefLines[1 + objId].slice(0, 10));
+    assert.ok(encText.slice(off, off + 10).startsWith(objId + ' 0 obj\n'), `xref offset for obj ${objId} invalid`);
+  }
+
+  // Decrypt object 5 (content stream) and verify exact plaintext
+  const obj5Off = Number(xrefLines[1 + 5].slice(0, 10));
+  const streamStart = encText.indexOf('stream\n', obj5Off) + 7;
+  const streamEnd = encText.indexOf('\nendstream', streamStart);
+  const rawCipherStream = encPdf.slice(streamStart, streamEnd);
+  const sec = C.computePdfEncryptionParams(pw, pw + '#ftowner', fileId, -4);
+  const decryptedCnt = C.encryptPdfObjectBytes(rawCipherStream, 5, 0, sec.encKey);
+  assert.equal(new TextDecoder().decode(decryptedCnt), 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q');
+});
+
+test('buildEncryptedHtmlVault escapes HTML and prevents script tag breakout', () => {
+  const html = C.buildEncryptedHtmlVault(
+    { salt: 'AA==', iv: 'BB==', ciphertext: '</script><script>alert(1)</script>', iterations: 150000 },
+    'test<img src=x>.csv',
+    'text/csv',
+    '<b>FinTrack</b>',
+    'th'
+  );
+  assert.ok(html.includes('&lt;b&gt;FinTrack&lt;/b&gt;'));
+  assert.ok(html.includes('test&lt;img src=x&gt;.csv'));
+  assert.ok(!html.includes('</script><script>alert(1)</script>'));
+  assert.ok(html.includes('\\u003c/script>'));
+});
+
+test('buildDriveDbPayload includes favorites and exportHistory bounded safely', () => {
+  const payload = C.buildDriveDbPayload({
+    schemaVersion: 2,
+    settings: {},
+    categories: [],
+    transactions: [],
+    favorites: [{ id: 'fav-1', title: 'กาแฟ' }],
+    exportHistory: Array.from({ length: 205 }, (_, i) => ({ id: 'exp-' + i })),
+    audit: [],
+    users: [],
+  });
+  assert.equal(payload.favorites.length, 1);
+  assert.equal(payload.favorites[0].title, 'กาแฟ');
+  assert.equal(payload.exportHistory.length, 200);
+});
+
+test('clampFontScale defaults invalid values to 1 and clamps between 0.85 and 1.35', () => {
+  assert.equal(C.clampFontScale(undefined), 1);
+  assert.equal(C.clampFontScale(0), 1);
+  assert.equal(C.clampFontScale(-2), 1);
+  assert.equal(C.clampFontScale('abc'), 1);
+  assert.equal(C.clampFontScale(0.5), 0.85);
+  assert.equal(C.clampFontScale(1.8), 1.35);
+  assert.equal(C.clampFontScale(1.154), 1.15);
+  assert.equal(C.clampFontScale('1.25'), 1.25);
+});
+
+test('sortFavoritesByOrder and moveFavoriteOrder reorder active items without touching deleted items', () => {
+  const list = [
+    { id: 'f1', title: 'A', sortOrder: 2, createdAt: '2026-12-01T00:00:00Z', deleted: false },
+    { id: 'f2', title: 'B', sortOrder: 0, createdAt: '2026-12-02T00:00:00Z', deleted: false },
+    { id: 'f3', title: 'C', sortOrder: 1, createdAt: '2026-12-03T00:00:00Z', deleted: false },
+    { id: 'fd', title: 'Deleted', sortOrder: 9, createdAt: '2026-12-04T00:00:00Z', deleted: true },
+  ];
+  const sorted = C.sortFavoritesByOrder(list.filter((x) => !x.deleted));
+  assert.deepEqual(sorted.map((x: { id: string }) => x.id), ['f2', 'f3', 'f1']);
+
+  const moved = C.moveFavoriteOrder(list, 'f1', 0);
+  const activeIds = moved.favorites.filter((x: { deleted: boolean }) => !x.deleted).map((x: { id: string }) => x.id);
+  assert.deepEqual(activeIds, ['f1', 'f2', 'f3']);
+  assert.deepEqual(
+    moved.favorites.filter((x: { deleted: boolean }) => !x.deleted).map((x: { sortOrder: number }) => x.sortOrder),
+    [0, 1, 2]
+  );
+  const deletedItem = moved.favorites.find((x: { id: string }) => x.id === 'fd');
+  assert.equal(deletedItem.sortOrder, 9);
+  assert.ok(moved.changed.length >= 2);
+  // Original array not mutated
+  assert.equal(list[0].sortOrder, 2);
+
+  const noop = C.moveFavoriteOrder(list, 'missing-id', 0);
+  assert.equal(noop.changed.length, 0);
+});
+
+test('recordFavoriteUsage increments usageCount and sets lastUsedAt cleanly', () => {
+  const ts = '2026-12-31T08:30:00.000Z';
+  const items = [
+    { id: 'f1', title: 'Coffee', usageCount: 2, lastUsedAt: '2026-12-30T08:00:00.000Z' },
+    { id: 'f2', title: 'Lunch', usageCount: 0, lastUsedAt: null },
+  ];
+  const res = C.recordFavoriteUsage(items, 'f1', ts);
+  assert.equal(res.updatedItem.usageCount, 3);
+  assert.equal(res.updatedItem.lastUsedAt, ts);
+  assert.equal(res.favorites[1].usageCount, 0);
+  assert.equal(res.favorites[1].lastUsedAt, null);
+  // Original not mutated
+  assert.equal(items[0].usageCount, 2);
+
+  const first = C.recordFavoriteUsage(items, 'f2', ts);
+  assert.equal(first.updatedItem.usageCount, 1);
+  assert.equal(first.updatedItem.lastUsedAt, ts);
+
+  const missing = C.recordFavoriteUsage(items, 'nope', ts);
+  assert.equal(missing.updatedItem, null);
+});
+
+test('buildCloudWorkspacePayload syncs keys, accounts, categories, and fontScale while stripping heavy/gemini fields', () => {
+  const payload = C.buildCloudWorkspacePayload({
+    schemaVersion: 2,
+    settings: {
+      fontSizeScale: 1.8,
+      fontFamily: 'Kanit',
+      googleClientId: '123.apps.googleusercontent.com',
+      googleMapsApiKey: 'AIzaMapsKey123',
+      customFontDataUrl: 'data:font/woff2;base64,HUGE',
+      geminiApiKey: 'AIzaGeminiSecret',
+      optionalUndef: undefined,
+    },
+    categories: { income: ['เงินเดือน'], expense: ['อาหาร'] },
+    users: [{ id: 'u1', username: 'admin', role: 'admin', unused: undefined }],
+  }, 'uid-abc', 'Admin (admin)');
+
+  assert.equal(payload.ownerId, 'uid-abc');
+  assert.equal(payload.settings.fontSizeScale, 1.35);
+  assert.equal(payload.settings.googleClientId, '123.apps.googleusercontent.com');
+  assert.equal(payload.settings.googleMapsApiKey, 'AIzaMapsKey123');
+  assert.equal(payload.settings.customFontDataUrl, '');
+  assert.equal(payload.settings.geminiApiKey, '');
+  assert.equal('optionalUndef' in payload.settings, false);
+  assert.equal('unused' in payload.users[0], false);
+  assert.deepEqual(payload.categories.income, ['เงินเดือน']);
+});
+
+test('buildCloudTransactionPayload strips base64 dataUrl into attachmentsMeta and validates bounds', () => {
+  const tx = C.buildCloudTransactionPayload({
+    id: 'tx-1',
+    date: 'not-a-date',
+    time: '09:30',
+    type: 'expense',
+    category: 'Food',
+    title: 'กาแฟ',
+    amount: -50,
+    attachments: [
+      { id: 'a1', name: 'slip.png', mime: 'image/png', size: 4200, dataUrl: 'data:image/png;base64,SECRETBIG', driveFileId: 'drv-1', drivePath: '/FinTrack/a1' },
+    ],
+    location: { place: 'BKK', lat: 13.75, lng: 100.5, mapsUrl: 'https://maps.google.com/?q=13.75,100.5' },
+  }, 'uid-abc');
+
+  assert.equal(tx.ownerId, 'uid-abc');
+  assert.equal(tx.date, '2026-01-01');
+  assert.equal(tx.amount, 0);
+  assert.equal(tx.attachmentsMeta.length, 1);
+  assert.equal('dataUrl' in tx.attachmentsMeta[0], false);
+  assert.equal(tx.attachmentsMeta[0].driveFileId, 'drv-1');
+  assert.equal(tx.location.place, 'BKK');
+});
+
+test('buildCloudFavoritePayload and buildCloudExportHistoryPayload produce schema-compliant objects without undefined', () => {
+  const fav = C.buildCloudFavoritePayload({
+    id: 'fav-1',
+    title: 'ทางด่วน',
+    type: 'expense',
+    amount: 50,
+    sortOrder: 3,
+    usageCount: 7,
+    lastUsedAt: '2026-12-31T01:00:00Z',
+    lat: 13.7,
+    lng: 100.5,
+  }, 'uid-abc');
+  assert.equal(fav.ownerId, 'uid-abc');
+  assert.equal(fav.sortOrder, 3);
+  assert.equal(fav.usageCount, 7);
+  assert.equal(fav.lastUsedAt, '2026-12-31T01:00:00Z');
+  assert.equal(Object.values(fav).some((v) => v === undefined), false);
+
+  const hist = C.buildCloudExportHistoryPayload({
+    exportedAt: '2026-12-31T02:00:00Z',
+    format: 'PDF',
+    fileName: 'report.pdf',
+    source: 'filtered',
+    protected: true,
+    itemCount: 2,
+    totalIncome: 100,
+    totalExpense: 50,
+    net: 50,
+    items: [{ id: 't1', extra: undefined }],
+  }, 'uid-abc');
+  assert.equal(hist.ownerId, 'uid-abc');
+  assert.equal(hist.protected, true);
+  assert.equal('extra' in hist.items[0], false);
+  assert.equal(Object.values(hist).some((v) => v === undefined), false);
+});
+
