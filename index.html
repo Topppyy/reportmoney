@@ -3294,21 +3294,161 @@
         });
         return out;
       }
-      function buildCloudWorkspacePayload(appState, ownerUid, updatedByLabel) {
+      const DEFAULT_CORE_CATEGORIES = {
+        expense: ['อาหารและเครื่องดื่ม', 'เดินทางและขนส่ง', 'ของใช้จำเป็น', 'สาธารณูปโภค', 'อุปกรณ์ทำงาน', 'สุขภาพ', 'บันเทิง', 'อื่นๆ'],
+        income: ['เงินเดือน', 'ฟรีแลนซ์', 'ขายสินค้า', 'เงินปันผล', 'คืนเงิน', 'อื่นๆ']
+      };
+      function parseSafeAmount(val) {
+        if (typeof val === 'number') {
+          if (!isFinite(val) || val < 0) return 0;
+          return Math.min(1000000000000, val);
+        }
+        const cleaned = String(val == null ? '' : val).replace(/,/g, '').trim();
+        if (!cleaned) return 0;
+        const n = parseFloat(cleaned);
+        if (!isFinite(n) || n < 0) return 0;
+        return Math.min(1000000000000, n);
+      }
+      function safeDocId(id) {
+        return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+      }
+      function cleanCategoryArray(arr) {
+        if (!Array.isArray(arr)) return [];
+        const seen = new Set();
+        const out = [];
+        for (let i = 0; i < arr.length && out.length < 100; i++) {
+          const v = String(arr[i] == null ? '' : arr[i]).trim();
+          if (v && !seen.has(v)) {
+            seen.add(v);
+            out.push(v);
+          }
+        }
+        return out;
+      }
+      function resolveCategories(primaryCats, fallbackCats) {
+        const p = (primaryCats && typeof primaryCats === 'object') ? primaryCats : {};
+        const f = (fallbackCats && typeof fallbackCats === 'object') ? fallbackCats : {};
+        const pInc = cleanCategoryArray(p.income);
+        const fInc = cleanCategoryArray(f.income);
+        const pExp = cleanCategoryArray(p.expense);
+        const fExp = cleanCategoryArray(f.expense);
+        return {
+          income: pInc.length ? pInc : (fInc.length ? fInc : DEFAULT_CORE_CATEGORIES.income.slice()),
+          expense: pExp.length ? pExp : (fExp.length ? fExp : DEFAULT_CORE_CATEGORIES.expense.slice())
+        };
+      }
+      function mergeCloudSettings(defaultSettings, localSettings, remoteSettings) {
+        const def = (defaultSettings && typeof defaultSettings === 'object') ? defaultSettings : {};
+        const loc = (localSettings && typeof localSettings === 'object') ? localSettings : {};
+        const rem = (remoteSettings && typeof remoteSettings === 'object') ? remoteSettings : {};
+        const locGemini = typeof loc.geminiApiKey === 'string' ? loc.geminiApiKey : '';
+        const locFontData = typeof loc.customFontDataUrl === 'string' ? loc.customFontDataUrl : '';
+        const remFontData = typeof rem.customFontDataUrl === 'string' ? rem.customFontDataUrl : '';
+        const locMapsKey = typeof loc.googleMapsApiKey === 'string' ? loc.googleMapsApiKey.trim() : '';
+        const remMapsKey = typeof rem.googleMapsApiKey === 'string' ? rem.googleMapsApiKey.trim() : '';
+        const locClientId = typeof loc.googleClientId === 'string' ? loc.googleClientId.trim() : '';
+        const remClientId = typeof rem.googleClientId === 'string' ? rem.googleClientId.trim() : '';
+
+        const merged = Object.assign({}, def, loc, rem, {
+          fontSizeScale: clampFontScale(rem.fontSizeScale != null ? rem.fontSizeScale : loc.fontSizeScale),
+          geminiApiKey: locGemini,
+          customFontDataUrl: remFontData || locFontData,
+          googleMapsApiKey: remMapsKey || locMapsKey,
+          googleClientId: remClientId || locClientId,
+          shortcuts: Object.assign({}, def.shortcuts || {}, loc.shortcuts || {}, rem.shortcuts || {}),
+          exportOptions: Object.assign({}, def.exportOptions || {}, loc.exportOptions || {}, rem.exportOptions || {}),
+          mapLayers: Object.assign({}, def.mapLayers || {}, loc.mapLayers || {}, rem.mapLayers || {}),
+          stickyRows: Object.assign({}, def.stickyRows || {}, loc.stickyRows || {}, rem.stickyRows || {}),
+          visibleColumns: Object.assign({}, def.visibleColumns || {}, loc.visibleColumns || {}, rem.visibleColumns || {}),
+          dateFormats: Object.assign({}, def.dateFormats || {}, loc.dateFormats || {}, rem.dateFormats || {})
+        });
+        if (def.customColors || loc.customColors || rem.customColors) {
+          const defCc = def.customColors || {};
+          const locCc = loc.customColors || {};
+          const remCc = rem.customColors || {};
+          merged.customColors = Object.assign({}, defCc, locCc, remCc, {
+            weekdays: Object.assign({}, defCc.weekdays || {}, locCc.weekdays || {}, remCc.weekdays || {})
+          });
+        }
+        if (def.clockConfig || loc.clockConfig || rem.clockConfig) {
+          const defClk = def.clockConfig || {};
+          const locClk = loc.clockConfig || {};
+          const remClk = rem.clockConfig || {};
+          merged.clockConfig = Object.assign({}, defClk, locClk, remClk, {
+            floatingPos: Object.assign({}, defClk.floatingPos || {}, locClk.floatingPos || {}, remClk.floatingPos || {}),
+            items: (Array.isArray(remClk.items) && remClk.items.length)
+              ? remClk.items.slice()
+              : ((Array.isArray(locClk.items) && locClk.items.length) ? locClk.items.slice() : (Array.isArray(defClk.items) ? defClk.items.slice() : []))
+          });
+        }
+        const needsHeal = Boolean((locMapsKey && !remMapsKey) || (locClientId && !remClientId));
+        return { settings: merged, needsHeal: needsHeal };
+      }
+      function mergeCloudCollection(localList, remoteDocs, opts) {
+        const options = opts || {};
+        const seenRemote = options.seenRemoteIds instanceof Set ? options.seenRemoteIds : new Set();
+        const preferLocalIds = options.preferLocalIds instanceof Set ? options.preferLocalIds : new Set();
+        const mergeItem = typeof options.mergeItem === 'function' ? options.mergeItem : function (_l, r) { return r; };
+        const locArr = Array.isArray(localList) ? localList.filter(function (x) { return x && x.id; }) : [];
+        const remArr = Array.isArray(remoteDocs) ? remoteDocs.filter(function (x) { return x && x.id; }) : [];
+
+        // If remote is completely empty while local has real data (and we didn't just watch remote delete everything live),
+        // keep ALL local records and flag them to be uploaded instead of wiping local data!
+        if (remArr.length === 0 && locArr.length > 0 && seenRemote.size === 0) {
+          return { merged: locArr.slice(), missingRemoteItems: locArr.slice(), needsUpload: true };
+        }
+
+        const localByKey = {};
+        locArr.forEach(function (item) {
+          localByKey[safeDocId(item.id)] = item;
+        });
+        const remoteByKey = {};
+        remArr.forEach(function (item) {
+          remoteByKey[safeDocId(item.id)] = item;
+        });
+
+        const merged = [];
+        const seenOut = new Set();
+        // Include remote items (merged with local preview caches when present)
+        remArr.forEach(function (rem) {
+          const key = safeDocId(rem.id);
+          if (!key || seenOut.has(key)) return;
+          seenOut.add(key);
+          const loc = localByKey[key] || null;
+          if (loc && preferLocalIds.has(key)) {
+            merged.push(loc);
+          } else {
+            merged.push(mergeItem(loc, rem));
+          }
+        });
+
+        // Keep local-only items that were NOT previously seen in remote (e.g., freshly pulled from Google Drive or saved offline)
+        const missingRemoteItems = [];
+        locArr.forEach(function (loc) {
+          const key = safeDocId(loc.id);
+          if (!key || seenOut.has(key) || remoteByKey[key]) return;
+          if (!seenRemote.has(key)) {
+            seenOut.add(key);
+            merged.push(loc);
+            missingRemoteItems.push(loc);
+          }
+        });
+
+        return { merged: merged, missingRemoteItems: missingRemoteItems, needsUpload: missingRemoteItems.length > 0 };
+      }
+      function buildCloudWorkspacePayload(appState, ownerUid, updatedByLabel, fallbackCategories) {
         const src = appState || {};
         const s = src.settings || {};
         // Sync ALL appearance, fonts (size + family), clocks, date formats, Google OAuth Client ID, and Google Maps API Key.
         // Exclude only heavy binary font data URLs and short-lived OAuth tokens.
         const cloudSettings = stripUndefinedDeep(Object.assign({}, s, {
           fontSizeScale: clampFontScale(s.fontSizeScale),
+          googleMapsApiKey: typeof s.googleMapsApiKey === 'string' ? s.googleMapsApiKey.trim() : '',
+          googleClientId: typeof s.googleClientId === 'string' ? s.googleClientId.trim() : '',
           customFontDataUrl: '',
           geminiApiKey: ''
         }));
-        const rawCats = src.categories || {};
-        const cloudCats = {
-          income: (Array.isArray(rawCats.income) ? rawCats.income : []).slice(0, 100).map(String),
-          expense: (Array.isArray(rawCats.expense) ? rawCats.expense : []).slice(0, 100).map(String)
-        };
+        const cloudCats = resolveCategories(src.categories, fallbackCategories);
         const cloudUsers = (Array.isArray(src.users) ? src.users : []).slice(0, 100).map(function (u) {
           return stripUndefinedDeep(Object.assign({}, u));
         });
@@ -3323,23 +3463,29 @@
       }
       function buildCloudTransactionPayload(tx, ownerUid) {
         if (!tx) return null;
-        const attMeta = (Array.isArray(tx.attachments) ? tx.attachments : []).slice(0, 20).map(function (a) {
-          return {
-            id: String(a.id || ''),
-            name: String(a.name || '').slice(0, 240),
-            mime: String(a.mime || 'image/png').slice(0, 100),
-            size: Number(a.size) || 0,
-            aiTag: String(a.aiTag || '').slice(0, 120),
-            ocrText: String(a.ocrText || '').slice(0, 2000),
-            drivePath: String(a.drivePath || '').slice(0, 400),
-            driveFileId: a.driveFileId ? String(a.driveFileId).slice(0, 200) : null,
-            driveWebViewLink: a.driveWebViewLink ? String(a.driveWebViewLink).slice(0, 600) : null
-          };
-        });
-        const units = (Array.isArray(tx.units) ? tx.units : []).slice(0, 50).map(function (u) {
-          return stripUndefinedDeep(Object.assign({}, u));
-        });
-        const loc = tx.location ? {
+        const attMeta = (Array.isArray(tx.attachments) ? tx.attachments : [])
+          .filter(function (a) { return a && typeof a === 'object' && !Array.isArray(a); })
+          .slice(0, 20)
+          .map(function (a) {
+            return {
+              id: String(a.id || '').slice(0, 128),
+              name: String(a.name || '').slice(0, 240),
+              mime: String(a.mime || 'image/png').slice(0, 100),
+              size: parseSafeAmount(a.size),
+              aiTag: String(a.aiTag || '').slice(0, 120),
+              ocrText: String(a.ocrText || '').slice(0, 2000),
+              drivePath: String(a.drivePath || '').slice(0, 400),
+              driveFileId: a.driveFileId ? String(a.driveFileId).slice(0, 200) : null,
+              driveWebViewLink: a.driveWebViewLink ? String(a.driveWebViewLink).slice(0, 600) : null
+            };
+          });
+        const units = (Array.isArray(tx.units) ? tx.units : [])
+          .filter(function (u) { return u && typeof u === 'object' && !Array.isArray(u); })
+          .slice(0, 50)
+          .map(function (u) {
+            return stripUndefinedDeep(Object.assign({}, u));
+          });
+        const loc = (tx.location && typeof tx.location === 'object' && !Array.isArray(tx.location)) ? {
           place: String(tx.location.place || '').slice(0, 300),
           lat: (tx.location.lat != null && isFinite(Number(tx.location.lat))) ? Number(tx.location.lat) : null,
           lng: (tx.location.lng != null && isFinite(Number(tx.location.lng))) ? Number(tx.location.lng) : null,
@@ -3354,7 +3500,7 @@
           title: String(tx.title || '').slice(0, 400),
           baseTitle: String(tx.baseTitle || tx.title || '').slice(0, 400),
           details: String(tx.details || '').slice(0, 4000),
-          amount: Math.max(0, Math.min(1000000000000, Number(tx.amount) || 0)),
+          amount: parseSafeAmount(tx.amount),
           units: units,
           location: loc,
           attachmentsMeta: attMeta,
@@ -3933,6 +4079,12 @@
         moveFavoriteOrder: moveFavoriteOrder,
         recordFavoriteUsage: recordFavoriteUsage,
         clampFontScale: clampFontScale,
+        DEFAULT_CORE_CATEGORIES: DEFAULT_CORE_CATEGORIES,
+        parseSafeAmount: parseSafeAmount,
+        safeDocId: safeDocId,
+        resolveCategories: resolveCategories,
+        mergeCloudSettings: mergeCloudSettings,
+        mergeCloudCollection: mergeCloudCollection,
         buildCloudWorkspacePayload: buildCloudWorkspacePayload,
         buildCloudTransactionPayload: buildCloudTransactionPayload,
         buildCloudFavoritePayload: buildCloudFavoritePayload,
@@ -4918,6 +5070,7 @@
           version: 1,
           updatedAt: new Date().toISOString(),
           settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+          categories: { income: CATEGORIES.income.slice(), expense: CATEGORIES.expense.slice() },
           users: [
             { id: 'u-admin', username: 'admin', displayName: 'System Admin', role: 'admin', canViewAttachments: true, salt: adminHash.salt, passwordHash: adminHash.hash, lastLogin: null, createdAt: new Date().toISOString() },
             { id: 'u-viewer', username: 'viewer', displayName: 'Read-Only Viewer', role: 'viewer', canViewAttachments: false, salt: viewerHash.salt, passwordHash: viewerHash.hash, lastLogin: null, createdAt: new Date().toISOString() }
@@ -6697,7 +6850,9 @@
         const pInfo = C.paginate(sorted, txPage.page, txPage.pageSize);
         txPage.page = pInfo.page;
         const canEdit = isAdmin();
-        const cats = CATEGORIES[txForm.type] || CATEGORIES.expense;
+        const cats = (CATEGORIES[txForm.type] && CATEGORIES[txForm.type].length)
+          ? CATEGORIES[txForm.type]
+          : (txForm.type === 'income' ? C.DEFAULT_CORE_CATEGORIES.income : C.DEFAULT_CORE_CATEGORIES.expense);
         const historyTitles = getHistoryTitles();
         const datalistHtml = '<datalist id="txTitlesDatalist">' + historyTitles.map(function (h) { return '<option value="' + C.escapeHtml(h) + '"></option>'; }).join('') + '</datalist>';
 
@@ -9740,27 +9895,41 @@
 
       function applyRemoteDriveState(remoteData) {
         const localKey = (state.settings && state.settings.geminiApiKey) || '';
+        const localMapsKey = (state.settings && state.settings.googleMapsApiKey) || '';
         const localClientId = (state.settings && state.settings.googleClientId) || '';
-        const mergedTxs = C.mergeAttachmentCache(state.transactions, remoteData.transactions || []);
+        const mergedTxs = C.mergeAttachmentCache(state.transactions, remoteData.transactions || []).map(function (tx) {
+          return Object.assign({}, tx, {
+            type: tx && tx.type === 'income' ? 'income' : 'expense',
+            amount: C.parseSafeAmount(tx && tx.amount)
+          });
+        });
         state.transactions = mergedTxs;
-        if (Array.isArray(remoteData.users) && remoteData.users.length > 0) state.users = remoteData.users;
+        if (Array.isArray(remoteData.users) && remoteData.users.length > 0) state.users = C.normalizeUserIds(remoteData.users);
         if (Array.isArray(remoteData.auditLogs)) state.auditLogs = remoteData.auditLogs;
         if (Array.isArray(remoteData.favorites)) state.favorites = remoteData.favorites.map(function (f) { return C.normalizeFavoriteItem(f); });
         if (Array.isArray(remoteData.exportHistory)) state.exportHistory = remoteData.exportHistory;
+        const resolvedCats = C.resolveCategories(remoteData.categories, state.categories || CATEGORIES);
+        state.categories = resolvedCats;
+        CATEGORIES.income = resolvedCats.income.slice();
+        CATEGORIES.expense = resolvedCats.expense.slice();
         if (remoteData.settings && typeof remoteData.settings === 'object') {
           state.settings = Object.assign({}, DEFAULT_SETTINGS, remoteData.settings, {
             geminiApiKey: localKey,
+            googleMapsApiKey: remoteData.settings.googleMapsApiKey || localMapsKey,
             googleClientId: remoteData.settings.googleClientId || localClientId
           });
           state.settings.shortcuts = Object.assign({}, DEFAULT_SETTINGS.shortcuts, state.settings.shortcuts || {});
         }
         state.updatedAt = remoteData.updatedAt || new Date().toISOString();
-        persist(true);
+        persist(true, true);
         driveSync.lastSyncedAt = new Date().toISOString();
         driveSync.status = 'synced';
         renderChrome();
         if (session) renderActiveTab();
         toast(t('drivePulledOk').replace('{count}', String(state.transactions.filter(function (x) { return x && !x.deleted; }).length)), 'success');
+        if (typeof cloudSync !== 'undefined' && cloudSync.user && window.FinTrackCloud) {
+          pushAllLocalToCloud(true);
+        }
       }
 
       function openDriveConflictModal(conflict, remoteData) {
@@ -10958,7 +11127,8 @@
             return;
           }
           state.settings.googleClientId = check.value;
-          persist(true, false);
+          persist(true, true);
+          if (typeof flushCloudWorkspaceSync === 'function') flushCloudWorkspaceSync();
           toast(t('driveClientIdSaved'), 'success');
         };
         document.getElementById('btnDriveConnect').onclick = connectGoogleDrive;
@@ -11049,17 +11219,33 @@
               toast('Invalid backup schema', 'error'); return;
             }
             if (!isAdmin()) { toast('Only Admin can restore backup', 'error'); return; }
-            state.transactions = data.transactions;
+            state.transactions = data.transactions.map(function (tx) {
+              return Object.assign({}, tx, {
+                type: tx && tx.type === 'income' ? 'income' : 'expense',
+                amount: C.parseSafeAmount(tx && tx.amount)
+              });
+            });
             state.users = C.normalizeUserIds(data.users);
-            if (data.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings, { geminiApiKey: state.settings.geminiApiKey, googleMapsApiKey: state.settings.googleMapsApiKey });
+            const resolvedCats = C.resolveCategories(data.categories, state.categories || CATEGORIES);
+            state.categories = resolvedCats;
+            CATEGORIES.income = resolvedCats.income.slice();
+            CATEGORIES.expense = resolvedCats.expense.slice();
+            if (data.settings) state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings, {
+              geminiApiKey: state.settings.geminiApiKey || '',
+              googleMapsApiKey: data.settings.googleMapsApiKey || state.settings.googleMapsApiKey || '',
+              googleClientId: data.settings.googleClientId || state.settings.googleClientId || ''
+            });
             if (Array.isArray(data.auditLogs)) state.auditLogs = data.auditLogs;
             if (Array.isArray(data.favorites)) state.favorites = data.favorites.map(function (f) { return C.normalizeFavoriteItem(f); });
             if (Array.isArray(data.exportHistory)) state.exportHistory = data.exportHistory;
             pushAudit('BACKUP_RESTORE', null, { txCount: state.transactions.length, encrypted: obj.format === 'fintrack-encrypted-v1' });
-            persist();
+            persist(false, true);
             renderChrome();
             renderBackupTab();
             toast('Backup restored successfully', 'success');
+            if (typeof cloudSync !== 'undefined' && cloudSync.user && window.FinTrackCloud) {
+              pushAllLocalToCloud(true);
+            }
           } catch (err) { toast('Restore failed: ' + err.message, 'error'); }
         }
 
@@ -11207,7 +11393,8 @@
             gmpState.latchedQuery = '';
           }
           pushAudit('SETTINGS_UPDATE', before, state.settings);
-          persist();
+          persist(false, true);
+          if (typeof flushCloudWorkspaceSync === 'function') flushCloudWorkspaceSync();
           renderSettingsTab();
           if (gmpState.map && window.google && google.maps && google.maps.event) {
             try { google.maps.event.trigger(gmpState.map, 'resize'); } catch (_) {}
@@ -11223,7 +11410,8 @@
             state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
           });
           pushAudit('SETTINGS_UPDATE', before, state.settings);
-          persist();
+          persist(false, true);
+          if (typeof flushCloudWorkspaceSync === 'function') flushCloudWorkspaceSync();
           renderChrome();
           renderSettingsTab();
           toast(lang === 'en' ? 'Settings saved' : 'บันทึกการตั้งค่าแล้ว', 'success');
@@ -11401,6 +11589,9 @@
             if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
             if (!Array.isArray(state.users)) state.users = [];
             state.users = C.normalizeUserIds(state.users);
+            state.categories = C.resolveCategories(state.categories, CATEGORIES);
+            CATEGORIES.income = state.categories.income.slice();
+            CATEGORIES.expense = state.categories.expense.slice();
             if (!state.updatedAt) state.updatedAt = new Date().toISOString();
           } catch (_) { state = await buildDefaultState(); persist(true); }
         } else {
@@ -11692,8 +11883,14 @@
         lastSyncAt: null,
         errorMsg: '',
         wsTimer: null,
+        dirtyWorkspace: false,
         applyingRemote: false,
-        hooksBound: false
+        hooksBound: false,
+        seenRemoteTxIds: new Set(),
+        seenRemoteFavIds: new Set(),
+        seenRemoteHistIds: new Set(),
+        autoHealTimers: {},
+        lastAutoHealSigs: {}
       };
 
       function updateCloudStatusUi() {
@@ -11731,28 +11928,59 @@
         if (bPull) bPull.disabled = !connected;
       }
 
+      async function flushCloudWorkspaceSync() {
+        if (cloudSync.wsTimer) { clearTimeout(cloudSync.wsTimer); cloudSync.wsTimer = null; }
+        if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud) return;
+        cloudSync.dirtyWorkspace = true;
+        try {
+          cloudSync.status = 'syncing';
+          updateCloudStatusUi();
+          const u = currentUser();
+          const actor = u ? (u.displayName + ' (' + u.username + ')') : (cloudSync.user.email || 'cloud');
+          const payload = C.buildCloudWorkspacePayload(state, cloudSync.user.uid, actor, CATEGORIES);
+          await window.FinTrackCloud.upsertWorkspace(cloudSync.user.uid, payload);
+          cloudSync.status = 'live';
+          cloudSync.lastSyncAt = new Date().toISOString();
+          cloudSync.errorMsg = '';
+          updateCloudStatusUi();
+        } catch (err) {
+          cloudSync.status = 'error';
+          cloudSync.errorMsg = String((err && err.message) || err);
+          updateCloudStatusUi();
+        } finally {
+          cloudSync.dirtyWorkspace = false;
+        }
+      }
+
       function scheduleCloudWorkspaceSync() {
         if (cloudSync.applyingRemote || !cloudSync.user || !window.FinTrackCloud) return;
+        cloudSync.dirtyWorkspace = true;
         if (cloudSync.wsTimer) clearTimeout(cloudSync.wsTimer);
-        cloudSync.wsTimer = setTimeout(async function () {
-          if (!cloudSync.user || cloudSync.applyingRemote) return;
-          try {
-            cloudSync.status = 'syncing';
-            updateCloudStatusUi();
-            const u = currentUser();
-            const actor = u ? (u.displayName + ' (' + u.username + ')') : (cloudSync.user.email || 'cloud');
-            const payload = C.buildCloudWorkspacePayload(state, cloudSync.user.uid, actor);
-            await window.FinTrackCloud.upsertWorkspace(cloudSync.user.uid, payload);
-            cloudSync.status = 'live';
-            cloudSync.lastSyncAt = new Date().toISOString();
-            cloudSync.errorMsg = '';
-            updateCloudStatusUi();
-          } catch (err) {
-            cloudSync.status = 'error';
-            cloudSync.errorMsg = String((err && err.message) || err);
-            updateCloudStatusUi();
-          }
+        cloudSync.wsTimer = setTimeout(function () {
+          cloudSync.wsTimer = null;
+          flushCloudWorkspaceSync();
         }, 1000);
+      }
+
+      function clearAutoHealTimers() {
+        Object.keys(cloudSync.autoHealTimers || {}).forEach(function (k) {
+          if (cloudSync.autoHealTimers[k]) clearTimeout(cloudSync.autoHealTimers[k]);
+        });
+        cloudSync.autoHealTimers = {};
+        cloudSync.lastAutoHealSigs = {};
+      }
+
+      function scheduleAutoHealUpload(sig, fn) {
+        if (!cloudSync.user || !window.FinTrackCloud || !sig) return;
+        const scope = String(sig).split(':')[0] || 'all';
+        if (cloudSync.lastAutoHealSigs[scope] === sig) return;
+        cloudSync.lastAutoHealSigs[scope] = sig;
+        if (cloudSync.autoHealTimers[scope]) clearTimeout(cloudSync.autoHealTimers[scope]);
+        cloudSync.autoHealTimers[scope] = setTimeout(async function () {
+          delete cloudSync.autoHealTimers[scope];
+          if (!cloudSync.user || !window.FinTrackCloud) return;
+          try { await fn(); } catch (_) {}
+        }, 600);
       }
 
       async function cloudSyncTransaction(tx) {
@@ -11826,22 +12054,24 @@
 
       function mergeCloudWorkspace(data) {
         if (!data || typeof data !== 'object') return;
+        // Skip overwriting local settings/categories if user has an un-flushed local save in flight
+        if (cloudSync.dirtyWorkspace || cloudSync.wsTimer) return;
         cloudSync.applyingRemote = true;
         try {
+          let needsWsHeal = false;
           if (data.settings && typeof data.settings === 'object') {
-            const localFontDataUrl = state.settings.customFontDataUrl || '';
-            const localGemini = state.settings.geminiApiKey || '';
-            state.settings = Object.assign({}, DEFAULT_SETTINGS, state.settings, data.settings, {
-              fontSizeScale: C.clampFontScale(data.settings.fontSizeScale != null ? data.settings.fontSizeScale : state.settings.fontSizeScale),
-              customFontDataUrl: data.settings.customFontDataUrl || localFontDataUrl,
-              geminiApiKey: localGemini
-            });
+            const mRes = C.mergeCloudSettings(DEFAULT_SETTINGS, state.settings, data.settings);
+            state.settings = mRes.settings;
+            if (mRes.needsHeal) needsWsHeal = true;
           }
-          if (data.categories && typeof data.categories === 'object') {
-            if (Array.isArray(data.categories.income)) CATEGORIES.income = data.categories.income.slice();
-            if (Array.isArray(data.categories.expense)) CATEGORIES.expense = data.categories.expense.slice();
-            state.categories = { income: CATEGORIES.income.slice(), expense: CATEGORIES.expense.slice() };
-          }
+          const remoteCatsObj = (data.categories && typeof data.categories === 'object') ? data.categories : {};
+          const remIncEmpty = !Array.isArray(remoteCatsObj.income) || remoteCatsObj.income.length === 0;
+          const remExpEmpty = !Array.isArray(remoteCatsObj.expense) || remoteCatsObj.expense.length === 0;
+          if (remIncEmpty || remExpEmpty) needsWsHeal = true;
+          const resolvedCats = C.resolveCategories(data.categories, state.categories || CATEGORIES);
+          CATEGORIES.income = resolvedCats.income.slice();
+          CATEGORIES.expense = resolvedCats.expense.slice();
+          state.categories = { income: resolvedCats.income.slice(), expense: resolvedCats.expense.slice() };
           if (Array.isArray(data.users) && data.users.length > 0) {
             state.users = C.normalizeUserIds(data.users);
           }
@@ -11853,6 +12083,10 @@
           cloudSync.status = 'live';
           cloudSync.errorMsg = '';
           updateCloudStatusUi();
+          if (needsWsHeal) {
+            const sig = 'ws:' + (state.settings.googleMapsApiKey ? 'm1' : 'm0') + ':' + (state.settings.googleClientId ? 'c1' : 'c0') + ':cat' + resolvedCats.income.length + '_' + resolvedCats.expense.length;
+            scheduleAutoHealUpload(sig, flushCloudWorkspaceSync);
+          }
         } finally {
           cloudSync.applyingRemote = false;
         }
@@ -11869,7 +12103,7 @@
               if (a && a.id && a.dataUrl) localAttMap[a.id] = a.dataUrl;
             });
           });
-          state.transactions = docsList.map(function (d) {
+          const normalizedRemote = docsList.map(function (d) {
             const atts = (Array.isArray(d.attachmentsMeta) ? d.attachmentsMeta : []).map(function (a) {
               return Object.assign({}, a, localAttMap[a.id] ? { dataUrl: localAttMap[a.id] } : {});
             });
@@ -11882,7 +12116,7 @@
               title: d.title || '',
               baseTitle: d.baseTitle || d.title || '',
               details: d.details || '',
-              amount: Number(d.amount) || 0,
+              amount: C.parseSafeAmount(d.amount),
               units: Array.isArray(d.units) ? d.units : [],
               location: d.location || null,
               attachments: atts,
@@ -11891,13 +12125,37 @@
               deletedAt: d.deletedAt || null,
               createdBy: d.createdBy || ''
             };
-          }).sort(function (a, b) {
+          });
+          const mergeRes = C.mergeCloudCollection(state.transactions, normalizedRemote, {
+            seenRemoteIds: cloudSync.seenRemoteTxIds,
+            mergeItem: function (loc, rem) {
+              // Keep local base64 previews when remote metadata matches
+              if (!loc || !Array.isArray(loc.attachments) || !loc.attachments.length) return rem;
+              const mergedAtts = (Array.isArray(rem.attachments) ? rem.attachments : []).map(function (ra) {
+                const matchLoc = loc.attachments.find(function (la) { return la && la.id === ra.id && la.dataUrl; });
+                return matchLoc ? Object.assign({}, ra, { dataUrl: matchLoc.dataUrl }) : ra;
+              });
+              return Object.assign({}, rem, { attachments: mergedAtts });
+            }
+          });
+          normalizedRemote.forEach(function (r) { if (r && r.id) cloudSync.seenRemoteTxIds.add(C.safeDocId(r.id)); });
+          state.transactions = mergeRes.merged.sort(function (a, b) {
             return String(b.date + ' ' + (b.time || '')).localeCompare(String(a.date + ' ' + (a.time || '')));
           });
           persist(true, true);
           if (session && !isUserActivelyTyping() && activeTab !== 'settings') renderActiveTab();
           cloudSync.lastSyncAt = new Date().toISOString();
           updateCloudStatusUi();
+          if (mergeRes.needsUpload && mergeRes.missingRemoteItems.length) {
+            const missing = mergeRes.missingRemoteItems.slice();
+            const sig = 'tx:' + missing.map(function (x) { return C.safeDocId(x.id); }).sort().join(',').slice(0, 120);
+            scheduleAutoHealUpload(sig, async function () {
+              const uid = cloudSync.user.uid;
+              const txPairs = missing.map(function (tx) { return { id: tx.id, payload: C.buildCloudTransactionPayload(tx, uid) }; });
+              await window.FinTrackCloud.uploadCollectionsBatch(uid, txPairs, [], []);
+              missing.forEach(function (tx) { cloudSync.seenRemoteTxIds.add(C.safeDocId(tx.id)); });
+            });
+          }
         } finally {
           cloudSync.applyingRemote = false;
         }
@@ -11907,15 +12165,30 @@
         if (!Array.isArray(docsList)) return;
         cloudSync.applyingRemote = true;
         try {
-          state.favorites = C.sortFavoritesByOrder(docsList.map(function (d) {
+          const normalizedRemote = docsList.map(function (d) {
             return C.normalizeFavoriteItem(Object.assign({}, d, {
               createdAt: d.clientCreatedAt || undefined,
               updatedAt: d.clientUpdatedAt || undefined
             }));
-          }));
+          });
+          const mergeRes = C.mergeCloudCollection(state.favorites, normalizedRemote, {
+            seenRemoteIds: cloudSync.seenRemoteFavIds
+          });
+          normalizedRemote.forEach(function (r) { if (r && r.id) cloudSync.seenRemoteFavIds.add(C.safeDocId(r.id)); });
+          state.favorites = C.sortFavoritesByOrder(mergeRes.merged);
           persist(true, true);
           cloudSync.lastSyncAt = new Date().toISOString();
           updateCloudStatusUi();
+          if (mergeRes.needsUpload && mergeRes.missingRemoteItems.length) {
+            const missing = mergeRes.missingRemoteItems.slice();
+            const sig = 'fav:' + missing.map(function (x) { return C.safeDocId(x.id); }).sort().join(',').slice(0, 120);
+            scheduleAutoHealUpload(sig, async function () {
+              const uid = cloudSync.user.uid;
+              const favPairs = missing.map(function (f) { return { id: f.id, payload: C.buildCloudFavoritePayload(f, uid) }; });
+              await window.FinTrackCloud.uploadCollectionsBatch(uid, [], favPairs, []);
+              missing.forEach(function (f) { cloudSync.seenRemoteFavIds.add(C.safeDocId(f.id)); });
+            });
+          }
         } finally {
           cloudSync.applyingRemote = false;
         }
@@ -11925,13 +12198,27 @@
         if (!Array.isArray(docsList)) return;
         cloudSync.applyingRemote = true;
         try {
-          state.exportHistory = docsList.slice().sort(function (a, b) {
+          const mergeRes = C.mergeCloudCollection(state.exportHistory, docsList, {
+            seenRemoteIds: cloudSync.seenRemoteHistIds
+          });
+          docsList.forEach(function (r) { if (r && r.id) cloudSync.seenRemoteHistIds.add(C.safeDocId(r.id)); });
+          state.exportHistory = mergeRes.merged.slice().sort(function (a, b) {
             return String(b.exportedAt || '').localeCompare(String(a.exportedAt || ''));
           });
           persist(true, true);
           if (session && activeTab === 'export' && !isUserActivelyTyping()) renderExportTab();
           cloudSync.lastSyncAt = new Date().toISOString();
           updateCloudStatusUi();
+          if (mergeRes.needsUpload && mergeRes.missingRemoteItems.length) {
+            const missing = mergeRes.missingRemoteItems.slice();
+            const sig = 'hist:' + missing.map(function (x) { return C.safeDocId(x.id); }).sort().join(',').slice(0, 120);
+            scheduleAutoHealUpload(sig, async function () {
+              const uid = cloudSync.user.uid;
+              const histPairs = missing.map(function (r) { return { id: r.id, payload: C.buildCloudExportHistoryPayload(r, uid) }; });
+              await window.FinTrackCloud.uploadCollectionsBatch(uid, [], [], histPairs);
+              missing.forEach(function (r) { cloudSync.seenRemoteHistIds.add(C.safeDocId(r.id)); });
+            });
+          }
         } finally {
           cloudSync.applyingRemote = false;
         }
@@ -11939,13 +12226,17 @@
 
       async function pushAllLocalToCloud(showToast) {
         if (!cloudSync.user || !window.FinTrackCloud) return;
+        cloudSync.dirtyWorkspace = true;
         try {
           cloudSync.status = 'syncing';
           updateCloudStatusUi();
           const uid = cloudSync.user.uid;
           const u = currentUser();
           const actor = u ? (u.displayName + ' (' + u.username + ')') : (cloudSync.user.email || 'cloud');
-          await window.FinTrackCloud.upsertWorkspace(uid, C.buildCloudWorkspacePayload(state, uid, actor));
+          state.categories = C.resolveCategories(state.categories, CATEGORIES);
+          CATEGORIES.income = state.categories.income.slice();
+          CATEGORIES.expense = state.categories.expense.slice();
+          await window.FinTrackCloud.upsertWorkspace(uid, C.buildCloudWorkspacePayload(state, uid, actor, CATEGORIES));
           const txPairs = (state.transactions || []).filter(function (x) { return x && x.id; }).map(function (tx) {
             return { id: tx.id, payload: C.buildCloudTransactionPayload(tx, uid) };
           });
@@ -11956,6 +12247,9 @@
             return { id: rec.id, payload: C.buildCloudExportHistoryPayload(rec, uid) };
           });
           await window.FinTrackCloud.uploadCollectionsBatch(uid, txPairs, favPairs, histPairs);
+          txPairs.forEach(function (p) { cloudSync.seenRemoteTxIds.add(C.safeDocId(p.id)); });
+          favPairs.forEach(function (p) { cloudSync.seenRemoteFavIds.add(C.safeDocId(p.id)); });
+          histPairs.forEach(function (p) { cloudSync.seenRemoteHistIds.add(C.safeDocId(p.id)); });
           cloudSync.status = 'live';
           cloudSync.lastSyncAt = new Date().toISOString();
           cloudSync.errorMsg = '';
@@ -11966,11 +12260,20 @@
           cloudSync.errorMsg = String((err && err.message) || err);
           updateCloudStatusUi();
           if (showToast) toast('Cloud sync error: ' + cloudSync.errorMsg, 'error');
+        } finally {
+          cloudSync.dirtyWorkspace = false;
         }
       }
 
       async function attachCloudListenersForUser(user) {
         if (!user || !window.FinTrackCloud) return;
+        const isSameUser = cloudSync.user && cloudSync.user.uid === user.uid;
+        if (!isSameUser) {
+          cloudSync.seenRemoteTxIds = new Set();
+          cloudSync.seenRemoteFavIds = new Set();
+          cloudSync.seenRemoteHistIds = new Set();
+          clearAutoHealTimers();
+        }
         cloudSync.user = user;
         cloudSync.status = 'syncing';
         updateCloudStatusUi();
@@ -11978,6 +12281,14 @@
           const exists = await window.FinTrackCloud.workspaceExists(user.uid);
           if (!exists) {
             await pushAllLocalToCloud(false);
+          } else {
+            // Pull & non-destructively merge existing Cloud data BEFORE attaching live listeners
+            // so local Google Drive data, categories, and API keys are never wiped by empty/stale docs.
+            const snap = await window.FinTrackCloud.fetchAllOnce(user.uid);
+            if (snap.workspace) mergeCloudWorkspace(snap.workspace);
+            if (Array.isArray(snap.transactions)) mergeCloudTransactions(snap.transactions);
+            if (Array.isArray(snap.favorites)) mergeCloudFavorites(snap.favorites);
+            if (Array.isArray(snap.exportHistory)) mergeCloudExportHistory(snap.exportHistory);
           }
           window.FinTrackCloud.subscribeWorkspace(user.uid, {
             onWorkspace: mergeCloudWorkspace,
@@ -12049,7 +12360,13 @@
           window.FinTrackCloud.unsubscribeAll();
           await window.FinTrackCloud.signOut();
         } catch (_) {}
+        if (cloudSync.wsTimer) { clearTimeout(cloudSync.wsTimer); cloudSync.wsTimer = null; }
+        clearAutoHealTimers();
         cloudSync.user = null;
+        cloudSync.dirtyWorkspace = false;
+        cloudSync.seenRemoteTxIds = new Set();
+        cloudSync.seenRemoteFavIds = new Set();
+        cloudSync.seenRemoteHistIds = new Set();
         cloudSync.status = 'offline';
         cloudSync.errorMsg = '';
         updateCloudStatusUi();
@@ -12064,6 +12381,11 @@
             attachCloudListenersForUser(user);
           } else {
             cloudSync.user = null;
+            cloudSync.dirtyWorkspace = false;
+            cloudSync.seenRemoteTxIds = new Set();
+            cloudSync.seenRemoteFavIds = new Set();
+            cloudSync.seenRemoteHistIds = new Set();
+            clearAutoHealTimers();
             cloudSync.status = 'offline';
             updateCloudStatusUi();
           }
@@ -12277,24 +12599,41 @@
           }
         },
         async uploadCollectionsBatch(ownerUid, txPairs, favPairs, histPairs) {
-          const allOps = [
-            ...txPairs.map(p => ({ col: 'transactions', id: safeId(p.id), payload: p.payload })),
-            ...favPairs.map(p => ({ col: 'favorites', id: safeId(p.id), payload: p.payload })),
-            ...histPairs.map(p => ({ col: 'exportHistory', id: safeId(p.id), payload: p.payload }))
-          ];
           const path = 'workspaces/' + ownerUid;
           try {
+            // Prefetch existing createdAt / doc ID maps in single batch queries instead of N sequential getDoc calls
+            const existingCreated = { transactions: {}, favorites: {} };
+            const existingHistIds = new Set();
+            if (txPairs.length) {
+              const txSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'transactions'), where('ownerId', '==', ownerUid), limit(2000)));
+              txSnap.docs.forEach(d => { existingCreated.transactions[d.id] = d.data().createdAt; });
+            }
+            if (favPairs.length) {
+              const favSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'favorites'), where('ownerId', '==', ownerUid), limit(500)));
+              favSnap.docs.forEach(d => { existingCreated.favorites[d.id] = d.data().createdAt; });
+            }
+            if (histPairs.length) {
+              const histSnap = await getDocs(query(collection(db, 'workspaces', ownerUid, 'exportHistory'), where('ownerId', '==', ownerUid), limit(200)));
+              histSnap.docs.forEach(d => { existingHistIds.add(d.id); });
+            }
+            // Skip already-existing exportHistory docs (append-only: allow update: if false in firestore.rules)
+            const allOps = [
+              ...txPairs.filter(p => p && p.payload).map(p => ({ col: 'transactions', id: safeId(p.id), payload: p.payload })),
+              ...favPairs.filter(p => p && p.payload).map(p => ({ col: 'favorites', id: safeId(p.id), payload: p.payload })),
+              ...histPairs.filter(p => p && p.payload && !existingHistIds.has(safeId(p.id))).map(p => ({ col: 'exportHistory', id: safeId(p.id), payload: p.payload }))
+            ];
+            if (!allOps.length) return;
             for (let i = 0; i < allOps.length; i += 400) {
               const batch = writeBatch(db);
               const chunk = allOps.slice(i, i + 400);
               for (const op of chunk) {
                 const ref = doc(db, 'workspaces', ownerUid, op.col, op.id);
-                const snap = op.col === 'exportHistory' ? null : await getDoc(ref);
                 if (op.col === 'exportHistory') {
                   batch.set(ref, Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
                 } else {
-                  const data = (snap && snap.exists())
-                    ? Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: snap.data().createdAt, updatedAt: serverTimestamp() })
+                  const prevCreated = existingCreated[op.col] && existingCreated[op.col][op.id];
+                  const data = prevCreated
+                    ? Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: prevCreated, updatedAt: serverTimestamp() })
                     : Object.assign({}, op.payload, { ownerId: ownerUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
                   batch.set(ref, data);
                 }

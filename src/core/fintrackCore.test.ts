@@ -1161,7 +1161,7 @@ test('buildCloudWorkspacePayload syncs keys, accounts, categories, and fontScale
   assert.equal(payload.settings.geminiApiKey, '');
   assert.equal('optionalUndef' in payload.settings, false);
   assert.equal('unused' in payload.users[0], false);
-  assert.deepEqual(payload.categories.income, ['เงินเดือน']);
+  assert.deepEqual(Array.from(payload.categories.income), ['เงินเดือน']);
 });
 
 test('buildCloudTransactionPayload strips base64 dataUrl into attachmentsMeta and validates bounds', () => {
@@ -1223,4 +1223,120 @@ test('buildCloudFavoritePayload and buildCloudExportHistoryPayload produce schem
   assert.equal('extra' in hist.items[0], false);
   assert.equal(Object.values(hist).some((v) => v === undefined), false);
 });
+
+test('parseSafeAmount parses comma strings and clamps invalid/negative values safely', () => {
+  assert.equal(C.parseSafeAmount(1500.5), 1500.5);
+  assert.equal(C.parseSafeAmount('18,500.75'), 18500.75);
+  assert.equal(C.parseSafeAmount('  42,000  '), 42000);
+  assert.equal(C.parseSafeAmount(-500), 0);
+  assert.equal(C.parseSafeAmount('invalid'), 0);
+  assert.equal(C.parseSafeAmount(null), 0);
+  assert.equal(C.parseSafeAmount(9e15), 1e12);
+});
+
+test('resolveCategories and buildCloudWorkspacePayload never produce empty income or expense categories', () => {
+  const fromEmpty = C.resolveCategories({ income: [], expense: [] }, { income: ['เงินเดือน'], expense: ['อาหาร'] });
+  assert.deepEqual(Array.from(fromEmpty.income), ['เงินเดือน']);
+  assert.deepEqual(Array.from(fromEmpty.expense), ['อาหาร']);
+
+  const fromNull = C.resolveCategories(null, null);
+  assert.ok(fromNull.income.length >= 4);
+  assert.ok(fromNull.expense.length >= 4);
+
+  const custom = C.resolveCategories({ income: ['โบนัส', 'โบนัส', '  '], expense: [] }, null);
+  assert.deepEqual(Array.from(custom.income), ['โบนัส']);
+  assert.ok(custom.expense.length >= 4);
+
+  const payload = C.buildCloudWorkspacePayload({ settings: {}, users: [] }, 'uid-1', 'admin');
+  assert.ok(payload.categories.income.length >= 4);
+  assert.ok(payload.categories.expense.length >= 4);
+});
+
+test('mergeCloudSettings protects local Google Maps API Key & Client ID from empty remote wipes and syncs non-empty remote values', () => {
+  const defaults = {
+    googleMapsApiKey: '',
+    googleClientId: '',
+    geminiApiKey: '',
+    customFontDataUrl: '',
+    fontSizeScale: 1,
+    shortcuts: { undo: 'Ctrl+Z', redo: 'Ctrl+Y' },
+    customColors: { accent: '#0d9488', weekdays: { sun: '#dc2626', mon: '#ca8a04' } },
+  };
+  // Case 1: main device has real keys, remote Firestore has empty strings -> KEEP local and set needsHeal = true
+  const healRes = C.mergeCloudSettings(
+    defaults,
+    { googleMapsApiKey: 'AIzaRealMainKey', googleClientId: '123.apps.googleusercontent.com', geminiApiKey: 'gem-local' },
+    { googleMapsApiKey: '', googleClientId: '', fontSizeScale: 1.2, shortcuts: { undo: 'Cmd+Z' } }
+  );
+  assert.equal(healRes.settings.googleMapsApiKey, 'AIzaRealMainKey');
+  assert.equal(healRes.settings.googleClientId, '123.apps.googleusercontent.com');
+  assert.equal(healRes.settings.geminiApiKey, 'gem-local');
+  assert.equal(healRes.settings.fontSizeScale, 1.2);
+  assert.equal(healRes.settings.shortcuts.undo, 'Cmd+Z');
+  assert.equal(healRes.settings.shortcuts.redo, 'Ctrl+Y');
+  assert.equal(healRes.needsHeal, true);
+
+  // Case 2: second device has empty keys, remote Firestore has real keys -> PULL remote and needsHeal = false
+  const dev2Res = C.mergeCloudSettings(
+    defaults,
+    { googleMapsApiKey: '', googleClientId: '' },
+    { googleMapsApiKey: 'AIzaRealMainKey', googleClientId: '123.apps.googleusercontent.com', customColors: { weekdays: { sun: '#ff0000' } } }
+  );
+  assert.equal(dev2Res.settings.googleMapsApiKey, 'AIzaRealMainKey');
+  assert.equal(dev2Res.settings.googleClientId, '123.apps.googleusercontent.com');
+  assert.equal(dev2Res.settings.customColors.weekdays.sun, '#ff0000');
+  assert.equal(dev2Res.settings.customColors.weekdays.mon, '#ca8a04');
+  assert.equal(dev2Res.needsHeal, false);
+});
+
+test('mergeCloudCollection preserves Google Drive income transactions when remote Firestore is empty or partial', () => {
+  const driveLocal = [
+    { id: 'tx-inc-1', type: 'income', amount: 42000, title: 'เงินเดือน' },
+    { id: 'tx-inc.2', type: 'income', amount: 18500, title: 'ฟรีแลนซ์' },
+  ];
+  // Empty remote on initial connect must NOT wipe local Drive data
+  const emptyRes = C.mergeCloudCollection(driveLocal, [], { seenRemoteIds: new Set() });
+  assert.equal(emptyRes.merged.length, 2);
+  assert.equal(emptyRes.needsUpload, true);
+  assert.equal(emptyRes.missingRemoteItems.length, 2);
+
+  // Partial remote merges both and flags only missing local-only Drive item for upload (dot normalized to _ via safeDocId)
+  const partialRes = C.mergeCloudCollection(
+    driveLocal,
+    [{ id: 'tx-inc_2', type: 'income', amount: 18500, title: 'ฟรีแลนซ์ (cloud)' }],
+    { seenRemoteIds: new Set() }
+  );
+  assert.equal(partialRes.merged.length, 2);
+  assert.equal(partialRes.missingRemoteItems.length, 1);
+  assert.equal(partialRes.missingRemoteItems[0].id, 'tx-inc-1');
+
+  // If an ID was previously seen in remote and then removed live, it should be dropped
+  const deletedLive = C.mergeCloudCollection(
+    [{ id: 'fav-1', title: 'Old' }, { id: 'fav-2', title: 'Keep' }],
+    [{ id: 'fav-2', title: 'Keep' }],
+    { seenRemoteIds: new Set(['fav-1', 'fav-2']) }
+  );
+  assert.deepEqual(Array.from(deletedLive.merged.map((x: { id: string }) => x.id)), ['fav-2']);
+  assert.equal(deletedLive.needsUpload, false);
+});
+
+test('buildCloudTransactionPayload parses comma amounts and strips non-object units/attachments', () => {
+  const tx = C.buildCloudTransactionPayload({
+    id: 'tx-dirty',
+    date: '2026-12-31',
+    type: 'income',
+    title: 'เงินเดือน',
+    amount: '42,000.50',
+    units: ['bad-string', null, { label: 'งวด', qty: 1, unit: 'เดือน' }],
+    attachments: ['bad', { id: 'a1', name: 'slip.png', size: '1,024', dataUrl: 'data:image/png;base64,AAA' }],
+  }, 'uid-1');
+  assert.equal(tx.amount, 42000.5);
+  assert.equal(tx.type, 'income');
+  assert.equal(tx.units.length, 1);
+  assert.equal(tx.units[0].label, 'งวด');
+  assert.equal(tx.attachmentsMeta.length, 1);
+  assert.equal(tx.attachmentsMeta[0].size, 1024);
+  assert.equal('dataUrl' in tx.attachmentsMeta[0], false);
+});
+
 
