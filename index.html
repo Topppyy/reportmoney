@@ -546,9 +546,18 @@
     .coord-link {
       font-size: 11.5px; color: var(--accent-text); text-decoration: underline;
       text-underline-offset: 2px; cursor: pointer; background: transparent; border: 0; padding: 0;
-      font-variant-numeric: tabular-nums;
+      font-variant-numeric: tabular-nums; font-weight: 600;
     }
     .coord-link:hover { opacity: 0.82; }
+    .tx-suggest-chip.coord-chip {
+      background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text);
+    }
+    .fav-pending-note {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      margin-top: 6px; padding: 6px 10px; border-radius: var(--radius-sm);
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--accent-text); font-size: calc(12px * var(--font-scale, 1)); font-weight: 500;
+    }
     .details-cell { max-width: 220px; word-break: break-word; white-space: pre-wrap; font-size: 12.5px; color: var(--text-muted); }
     .map-box.pin-pulse { box-shadow: 0 0 0 3px var(--accent); transition: box-shadow 0.25s ease; }
     .map-layers-bar {
@@ -3273,13 +3282,27 @@
       function recordFavoriteUsage(list, favId, nowIso) {
         const now = nowIso || new Date().toISOString();
         const items = Array.isArray(list) ? list.map(function (x) { return Object.assign({}, x); }) : [];
-        const idx = items.findIndex(function (x) { return x && x.id === favId; });
+        const idx = items.findIndex(function (x) { return x && x.id === favId && !x.deleted; });
         if (idx === -1) return { favorites: items, updatedItem: null };
         const cur = items[idx];
         const prevCount = isFinite(Number(cur.usageCount)) && Number(cur.usageCount) >= 0 ? Math.floor(Number(cur.usageCount)) : 0;
         const next = Object.assign({}, cur, {
           usageCount: prevCount + 1,
           lastUsedAt: now
+        });
+        items[idx] = next;
+        return { favorites: items, updatedItem: next };
+      }
+      function resetFavoriteUsage(list, favId) {
+        const items = Array.isArray(list) ? list.map(function (x) { return Object.assign({}, x); }) : [];
+        const idx = items.findIndex(function (x) { return x && x.id === favId; });
+        if (idx === -1) return { favorites: items, updatedItem: null };
+        const cur = items[idx];
+        const prevCount = isFinite(Number(cur.usageCount)) && Number(cur.usageCount) >= 0 ? Math.floor(Number(cur.usageCount)) : 0;
+        if (prevCount === 0 && !cur.lastUsedAt) return { favorites: items, updatedItem: null };
+        const next = Object.assign({}, cur, {
+          usageCount: 0,
+          lastUsedAt: null
         });
         items[idx] = next;
         return { favorites: items, updatedItem: next };
@@ -4078,6 +4101,7 @@
         sortFavoritesByOrder: sortFavoritesByOrder,
         moveFavoriteOrder: moveFavoriteOrder,
         recordFavoriteUsage: recordFavoriteUsage,
+        resetFavoriteUsage: resetFavoriteUsage,
         clampFontScale: clampFontScale,
         DEFAULT_CORE_CATEGORIES: DEFAULT_CORE_CATEGORIES,
         parseSafeAmount: parseSafeAmount,
@@ -4417,6 +4441,10 @@
           favMoveDown: 'เลื่อนลง',
           favUsedCount: 'ใช้แล้ว {n} ครั้ง',
           favLastUsedAt: 'ใช้ล่าสุด',
+          favResetUsageBtn: 'ล้างจำนวนใช้',
+          favResetUsageTitle: 'ล้างประวัติจำนวนครั้งการใช้งานและเวลาใช้ล่าสุดของรายการนี้',
+          favResetUsageConfirm: 'ต้องการล้างประวัติจำนวนครั้งการใช้งานของ "{title}" ให้กลับเป็น 0 ครั้งหรือไม่?',
+          favResetUsageDone: 'ล้างประวัติจำนวนครั้งการใช้งานเรียบร้อยแล้ว',
           favReorderHint: 'กด ▲ ▼ หรือลากการ์ดเพื่อจัดลำดับ (ล้างช่องค้นหาก่อนจัดลำดับ)',
           fontSizeTitle: 'ขนาดตัวอักษรทั้งระบบ (Font Size)',
           fontSizeDesc: 'ปรับขนาดตัวอักษรของหน้าเว็บ ปุ่ม ตาราง และฟอร์มทั้งหมดให้อ่านสบายตา (ซิงค์ข้ามอุปกรณ์อัตโนมัติเมื่อเชื่อม Cloud)',
@@ -4435,7 +4463,9 @@
           cloudLastSync: 'ซิงค์ล่าสุด',
           cloudSignedInAs: 'เชื่อมบัญชี',
           cloudDriveNote: 'หมายเหตุ: ไฟล์ภาพ สลิป ไฟล์แนบ และไฟล์สำรองฐานข้อมูล จะยังเก็บแยกไว้บน Google Drive ด้านล่างตามเดิม',
-          favAppliedToast: 'นำข้อมูลจากรายการโปรดมาใส่ในฟอร์มแล้ว',
+          favAppliedToast: 'นำข้อมูลจากรายการโปรดมาใส่ในฟอร์มแล้ว (จะนับครั้งเมื่อกดบันทึกรายการ)',
+          favPendingNote: 'กำลังใช้ข้อมูลจากรายการโปรด: {title} — ยังไม่นับจำนวนครั้งจนกว่าจะกดบันทึกรายการ',
+          favPendingClear: 'ยกเลิกการผูก',
           favTitleRequired: 'กรุณากรอกชื่อรายการโปรด',
           favDefaultAmount: 'จำนวนเงินเริ่มต้น (ไม่บังคับ)',
           favLatLabel: 'ละติจูด (Lat)',
@@ -4759,6 +4789,10 @@
           favMoveDown: 'Move down',
           favUsedCount: 'Used {n} times',
           favLastUsedAt: 'Last used',
+          favResetUsageBtn: 'Reset count',
+          favResetUsageTitle: 'Clear usage count and last-used timestamp for this favorite',
+          favResetUsageConfirm: 'Reset usage count history for "{title}" back to 0?',
+          favResetUsageDone: 'Usage count history cleared',
           favReorderHint: 'Use ▲ ▼ or drag cards to reorder (clear search before reordering)',
           fontSizeTitle: 'App Font Size',
           fontSizeDesc: 'Scale text across pages, buttons, tables, and forms for comfortable reading (syncs automatically across devices with Cloud)',
@@ -4777,7 +4811,9 @@
           cloudLastSync: 'Last sync',
           cloudSignedInAs: 'Account',
           cloudDriveNote: 'Note: Images, receipts, attachments, and database backup files stay separately in Google Drive below.',
-          favAppliedToast: 'Filled form from favorite',
+          favAppliedToast: 'Filled form from favorite (counted only after you click Save)',
+          favPendingNote: 'Using favorite: {title} — not counted until you click Save',
+          favPendingClear: 'Unlink',
           favTitleRequired: 'Please enter a favorite title',
           favDefaultAmount: 'Default amount (optional)',
           favLatLabel: 'Latitude (Lat)',
@@ -5250,7 +5286,8 @@
           mapsUrl: '',
           multiDay: false,
           daysCount: 3,
-          attachments: []
+          attachments: [],
+          pendingFavoriteId: null
         };
       }
 
@@ -6477,11 +6514,14 @@
       function bindJumpCoords(container) {
         if (!container) return;
         container.querySelectorAll('[data-jump-lat]').forEach(function (btn) {
-          btn.onclick = async function () {
+          btn.onclick = async function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
             const lat = Number(btn.getAttribute('data-jump-lat'));
             const lng = Number(btn.getAttribute('data-jump-lng'));
             const place = btn.getAttribute('data-jump-place') || '';
             if (!isFinite(lat) || !isFinite(lng)) return;
+            const mr = document.getElementById('modalRoot');
+            if (mr && !mr.classList.contains('hidden')) closeModal();
             txForm.lat = lat;
             txForm.lng = lng;
             if (place) txForm.place = place;
@@ -6928,6 +6968,16 @@
               return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
+        const pendingFavObj = (!txForm.editingId && txForm.pendingFavoriteId && Array.isArray(state.favorites))
+          ? state.favorites.find(function (x) { return x && !x.deleted && x.id === txForm.pendingFavoriteId; })
+          : null;
+        const pendingFavBannerHtml = pendingFavObj
+          ? '<div id="pendingFavBanner" class="fav-pending-note">' +
+              '<span>★ ' + C.escapeHtml(t('favPendingNote').replace('{title}', pendingFavObj.title || '')) + '</span>' +
+              '<button type="button" class="btn btn-xs" id="btnClearPendingFav" title="' + C.escapeHtml(t('favPendingClear')) + '">' + C.escapeHtml(t('favPendingClear')) + ' ×</button>' +
+            '</div>'
+          : '';
+
         sec.innerHTML = datalistHtml +
           '<div class="kpi-grid">' +
             '<div class="kpi-card"><div class="kpi-label">' + C.escapeHtml(t('income')) + '</div><div class="kpi-value income tabular">+' + C.formatMoney(kpi.income, lang) + '</div><div class="kpi-foot">' + C.escapeHtml(t('thb')) + '</div></div>' +
@@ -6971,7 +7021,7 @@
                     '<button type="button" class="btn btn-sm" id="btnOpenItemHist" title="' + C.escapeHtml(lang === 'en' ? 'Pick from previous / frequent items' : 'เลือกจากประวัติรายการเดิมหรือรายการที่ใช้บ่อย') + '"' + (!canEdit ? ' disabled' : '') + ' style="flex-shrink:0;white-space:nowrap;">📋 ' + C.escapeHtml(lang === 'en' ? 'History' : 'ประวัติ') + '</button>' +
                   '</div>' +
                   '<div id="txSuggestPopup" class="tx-suggest-popup hidden" role="listbox" aria-label="' + C.escapeHtml(lang === 'en' ? 'Previous matching items' : 'รายการที่ตรงกันหรือใช้บ่อย') + '"></div>' +
-                  '<div id="typoHintBox"></div></div>' +
+                  '<div id="typoHintBox"></div>' + pendingFavBannerHtml + '</div>' +
                 '<div class="col-12"><label class="label" for="txDetails">' + C.escapeHtml(t('detailsLabel')) + '</label>' +
                   '<input id="txDetails" class="input" type="text" autocomplete="off" placeholder="' + C.escapeHtml(t('detailsPlaceholder')) + '" value="' + C.escapeHtml(txForm.details || '') + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
               '</div>' +
@@ -7223,11 +7273,7 @@
         const favBtn = document.getElementById('btnOpenFavorites');
         const applyFavoriteToForm = function (fav) {
           if (!fav) return;
-          const langNow = state.settings.lang || 'th';
-          const usedRes = C.recordFavoriteUsage(state.favorites, fav.id, new Date().toISOString());
-          state.favorites = usedRes.favorites;
-          persist(false, true);
-          if (usedRes.updatedItem && typeof cloudSyncFavorite === 'function') cloudSyncFavorite(usedRes.updatedItem);
+          txForm.pendingFavoriteId = fav.id;
           txForm.type = fav.type === 'income' ? 'income' : 'expense';
           const allowedCats = CATEGORIES[txForm.type] || [];
           txForm.category = allowedCats.indexOf(fav.category) !== -1 ? fav.category : (allowedCats[0] || fav.category || '');
@@ -7255,16 +7301,29 @@
           if (fav.deleted && fav.deletedAt) parts.push('<span style="color:var(--expense);font-weight:600;">🗑 ' + C.escapeHtml(t('favDeletedAt')) + ': ' + renderFormattedDateTimeHtml(fav.deletedAt, 'transactions') + '</span>');
           return '<div class="fav-ts-row tabular">' + parts.join('') + '</div>';
         };
+        const renderFavCoordLink = function (lat, lng, place) {
+          if (lat == null || lng == null || !isFinite(Number(lat)) || !isFinite(Number(lng))) return '';
+          const latNum = Number(lat);
+          const lngNum = Number(lng);
+          const label = 'Lat: ' + latNum + ', Lng: ' + lngNum;
+          const action = (state && state.settings && state.settings.coordClickAction) || 'new_tab';
+          if (action === 'in_app_map') {
+            return '<button type="button" class="coord-link tabular" draggable="false" data-jump-lat="' + latNum + '" data-jump-lng="' + lngNum + '" data-jump-place="' + C.escapeHtml(place || '') + '" title="' + C.escapeHtml(t('coordClickInApp')) + '">📍 ' + C.escapeHtml(label) + '</button>';
+          }
+          const href = C.safeUrl('https://www.google.com/maps?q=' + encodeURIComponent(latNum + ',' + lngNum));
+          return '<a class="coord-link tabular" draggable="false" href="' + href + '" target="_blank" rel="noopener noreferrer" title="' + C.escapeHtml(t('coordClickNewTab')) + '" onclick="event.stopPropagation()">↗ ' + C.escapeHtml(label) + '</a>';
+        };
         const openFavConflictModal = function (delItem, conflict) {
           const ex = conflict.match;
           const langNow = state.settings.lang || 'th';
           const renderSide = function (label, it) {
+            const coordLinkHtml = renderFavCoordLink(it.lat, it.lng, it.locationName);
             return '<div class="fav-conflict-card">' +
               '<div style="font-weight:700;margin-bottom:4px;color:var(--accent-text);">' + C.escapeHtml(label) + '</div>' +
               '<div><strong>' + C.escapeHtml(it.title) + '</strong></div>' +
               (it.details ? '<div class="meta-line">' + C.escapeHtml(it.details) + '</div>' : '') +
               '<div class="meta-line">' + C.escapeHtml(it.type === 'income' ? t('income') : t('expense')) + (it.category ? ' · ' + C.escapeHtml(it.category) : '') + (it.amount != null ? (' · ' + C.formatMoney(it.amount, langNow) + ' ' + C.escapeHtml(t('thb'))) : '') + '</div>' +
-              ((it.locationName || it.lat != null) ? '<div class="meta-line">📍 ' + C.escapeHtml(it.locationName || '—') + (it.lat != null && it.lng != null ? (' (' + it.lat + ', ' + it.lng + ')') : '') + '</div>' : '') +
+              ((it.locationName || coordLinkHtml) ? '<div class="meta-line">📍 ' + C.escapeHtml(it.locationName || '—') + (coordLinkHtml ? (' (' + coordLinkHtml + ')') : '') + '</div>' : '') +
               renderFavTimestampRow(it) +
             '</div>';
           };
@@ -7279,6 +7338,7 @@
             '<button type="button" class="btn" id="favConfBoth">' + C.escapeHtml(t('favKeepBothBtn')) + '</button>' +
             '<button type="button" class="btn btn-primary" id="favConfOverwrite">' + C.escapeHtml(t('favOverwriteBtn')) + '</button>';
           openModal('⚠️ ' + t('favConflictTitle'), bodyHtml, footHtml, true);
+          bindJumpCoords(document.getElementById('modalBody'));
           document.getElementById('favConfCancel').onclick = function () { openFavoritesModal(); };
           document.getElementById('favConfOverwrite').onclick = function () {
             const res = C.restoreFavoriteItem(state.favorites, delItem.id, 'overwrite', ex.id, new Date().toISOString());
@@ -7364,7 +7424,8 @@
                 locChips.push('<span class="fav-usage-badge tabular">↻ ' + C.escapeHtml(t('favUsedCount').replace('{n}', String(useCount))) + '</span>');
                 locChips.push('<span class="tx-suggest-chip">' + C.escapeHtml((fav.type === 'income' ? t('income') : t('expense')) + (fav.category ? ' · ' + fav.category : '')) + '</span>');
                 if (fav.locationName) locChips.push('<span class="tx-suggest-chip">📍 ' + C.escapeHtml(fav.locationName) + '</span>');
-                if (fav.lat != null && fav.lng != null) locChips.push('<span class="tx-suggest-chip tabular">Lat: ' + fav.lat + ', Lng: ' + fav.lng + '</span>');
+                const favCoordHtml = renderFavCoordLink(fav.lat, fav.lng, fav.locationName);
+                if (favCoordHtml) locChips.push('<span class="tx-suggest-chip coord-chip">' + favCoordHtml + '</span>');
                 const reorderHtml = canReorder
                   ? '<span class="fav-order-btns">' +
                       '<button type="button" class="btn btn-xs" data-fav-up="' + C.escapeHtml(fav.id) + '" title="' + C.escapeHtml(t('favMoveUp')) + '" aria-label="' + C.escapeHtml(t('favMoveUp')) + '"' + (absIdx <= 0 ? ' disabled' : '') + '>▲</button>' +
@@ -7376,6 +7437,7 @@
                     '<button type="button" class="btn btn-xs btn-danger" data-fav-purge="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favPurgeBtn')) + '</button>'
                   : '<button type="button" class="btn btn-xs btn-primary" data-fav-use="' + C.escapeHtml(fav.id) + '">✓ ' + C.escapeHtml(t('favUseBtn')) + '</button>' +
                     '<button type="button" class="btn btn-xs" data-fav-edit="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('edit')) + '</button>' +
+                    '<button type="button" class="btn btn-xs" data-fav-reset-usage="' + C.escapeHtml(fav.id) + '" title="' + C.escapeHtml(t('favResetUsageTitle')) + '"' + (useCount === 0 && !fav.lastUsedAt ? ' disabled' : '') + '>↺ ' + C.escapeHtml(t('favResetUsageBtn')) + '</button>' +
                     '<button type="button" class="btn btn-xs btn-danger" data-fav-del="' + C.escapeHtml(fav.id) + '">' + C.escapeHtml(t('favDeleteBtn')) + '</button>' +
                     reorderHtml;
                 const lastUsedLine = fav.lastUsedAt
@@ -7420,6 +7482,7 @@
 
           const mBody = document.getElementById('modalBody');
           document.getElementById('btnFavModalClose').onclick = closeModal;
+          bindJumpCoords(mBody);
           mBody.querySelectorAll('[data-fav-tab]').forEach(function (b) {
             b.onclick = function () {
               favModalState.tab = b.getAttribute('data-fav-tab');
@@ -7548,6 +7611,10 @@
             let draggedFavId = null;
             mBody.querySelectorAll('[data-fav-drag]').forEach(function (card) {
               card.addEventListener('dragstart', function (ev) {
+                if (ev.target && ev.target.closest && ev.target.closest('.coord-link, a, button')) {
+                  ev.preventDefault();
+                  return;
+                }
                 draggedFavId = card.getAttribute('data-fav-drag');
                 try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', draggedFavId); } catch (_) {}
               });
@@ -7576,6 +7643,28 @@
               openFavoritesModal();
             };
           });
+          mBody.querySelectorAll('[data-fav-reset-usage]').forEach(function (b) {
+            b.onclick = function () {
+              const id = b.getAttribute('data-fav-reset-usage');
+              const f = state.favorites.find(function (x) { return x && x.id === id; });
+              if (!f) return;
+              const msg = t('favResetUsageConfirm').replace('{title}', f.title || '');
+              confirmDialog(msg, function () {
+                const before = Object.assign({}, f);
+                const res = C.resetFavoriteUsage(state.favorites, id);
+                if (res.updatedItem) {
+                  state.favorites = res.favorites;
+                  pushAudit('FAV_USAGE_RESET', before, res.updatedItem);
+                  persist(false, true);
+                  if (typeof cloudSyncFavorite === 'function') cloudSyncFavorite(res.updatedItem);
+                  toast(t('favResetUsageDone') + ': ' + (f.title || ''), 'success');
+                }
+                openFavoritesModal();
+              });
+              const cfmCancel = document.getElementById('cfmCancel');
+              if (cfmCancel) cfmCancel.onclick = openFavoritesModal;
+            };
+          });
           mBody.querySelectorAll('[data-fav-del]').forEach(function (b) {
             b.onclick = function () {
               const id = b.getAttribute('data-fav-del');
@@ -7584,6 +7673,7 @@
               const before = Object.assign({}, f);
               f.deleted = true;
               f.deletedAt = new Date().toISOString();
+              if (txForm.pendingFavoriteId === id) txForm.pendingFavoriteId = null;
               pushAudit('FAV_DELETE', before, f);
               persist(false, true);
               if (typeof cloudSyncFavorite === 'function') cloudSyncFavorite(f);
@@ -7646,10 +7736,18 @@
             openFavoritesModal();
           };
         }
+        const clrPendingFavBtn = document.getElementById('btnClearPendingFav');
+        if (clrPendingFavBtn) {
+          clrPendingFavBtn.onclick = function () {
+            txForm.pendingFavoriteId = null;
+            renderTransactionsTab();
+          };
+        }
         const histBtn = document.getElementById('btnOpenItemHist');
         let currentSugList = [];
         const applyTxSuggestion = function (sug) {
           if (!sug) return;
+          txForm.pendingFavoriteId = null;
           const langNow = state.settings.lang || 'th';
           txForm.type = sug.type === 'income' ? 'income' : 'expense';
           const allowedCats = CATEGORIES[txForm.type] || [];
@@ -7972,6 +8070,7 @@
           const amount = parseFloat(txForm.amount);
           if (!isFinite(amount) || amount <= 0) { toast('Invalid amount', 'error'); return; }
           if (!txForm.title.trim()) { toast('Item name required', 'error'); return; }
+          const pendingFavId = (!txForm.editingId && txForm.pendingFavoriteId) ? txForm.pendingFavoriteId : null;
           snapshotTxsForUndo();
 
           const loc = (txForm.place.trim() || txForm.lat != null)
@@ -8030,6 +8129,13 @@
             pushAudit('TX_CREATE', null, tx);
             if (typeof cloudSyncTransaction === 'function') cloudSyncTransaction(tx);
             toast(state.settings.lang === 'en' ? 'Entry saved' : 'บันทึกรายการแล้ว', 'success');
+          }
+          if (pendingFavId) {
+            const usedRes = C.recordFavoriteUsage(state.favorites, pendingFavId, new Date().toISOString());
+            if (usedRes.updatedItem) {
+              state.favorites = usedRes.favorites;
+              if (typeof cloudSyncFavorite === 'function') cloudSyncFavorite(usedRes.updatedItem);
+            }
           }
           txForm = createEmptyTxForm();
           persist(false, true);
@@ -8115,7 +8221,8 @@
                 lng: (tx.location && tx.location.lng != null) ? tx.location.lng : null,
                 mapsUrl: (tx.location && tx.location.lat != null) ? ('https://www.google.com/maps?q=' + tx.location.lat + ',' + tx.location.lng) : '',
                 multiDay: false, daysCount: 2,
-                attachments: (tx.attachments || []).map(function (a) { return Object.assign({}, a); })
+                attachments: (tx.attachments || []).map(function (a) { return Object.assign({}, a); }),
+                pendingFavoriteId: null
               };
               renderTransactionsTab();
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -11275,7 +11382,7 @@
             '<div class="panel-head"><div><h3 class="panel-title">' + C.escapeHtml(t('mapsSettingsTitle')) + '</h3><p class="panel-desc">' + C.escapeHtml(t('mapsSettingsDesc')) + '</p></div></div>' +
             '<form id="mapsSettingsForm" class="form-grid">' +
               '<div class="col-6"><label class="label" for="setMapHeight">' + C.escapeHtml(t('mapHeightLabel')) + '</label>' +
-                '<input id="setMapHeight" type="number" min="120" max="2400" step="10" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
+                '<input id="setMapHeight" type="number" min="120" max="2400" step="1" class="input tabular" value="' + C.clampMapHeight(s.mapHeight) + '" />' +
                 '<div class="map-preset-chips">' +
                   MAP_HEIGHT_PRESETS.map(function (p) {
                     const active = C.clampMapHeight(s.mapHeight) === p.value ? ' btn-primary' : '';

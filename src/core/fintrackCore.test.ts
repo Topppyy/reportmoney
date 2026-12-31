@@ -1339,4 +1339,38 @@ test('buildCloudTransactionPayload parses comma amounts and strips non-object un
   assert.equal('dataUrl' in tx.attachmentsMeta[0], false);
 });
 
+test('recordFavoriteUsage increments only active favorites and skips deleted entries', () => {
+  const list = [
+    { id: 'f-active', title: 'กาแฟ', usageCount: 2, lastUsedAt: null, deleted: false },
+    { id: 'f-del', title: 'น้ำแข็ง', usageCount: 1, lastUsedAt: null, deleted: true },
+  ];
+  const rDel = C.recordFavoriteUsage(list, 'f-del', '2026-12-31T10:00:00.000Z');
+  assert.equal(rDel.updatedItem, null);
+  assert.equal(rDel.favorites[1].usageCount, 1);
+
+  const rAct = C.recordFavoriteUsage(list, 'f-active', '2026-12-31T10:05:00.000Z');
+  assert.ok(rAct.updatedItem);
+  assert.equal(rAct.updatedItem.usageCount, 3);
+  assert.equal(rAct.updatedItem.lastUsedAt, '2026-12-31T10:05:00.000Z');
+  assert.equal(rAct.favorites[0].usageCount, 3);
+});
+
+test('resetFavoriteUsage clears usageCount and lastUsedAt for the target item only without mutating source', () => {
+  const list = [
+    { id: 'f-1', title: 'กาแฟ', usageCount: 5, lastUsedAt: '2026-12-31T08:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', deleted: false },
+    { id: 'f-2', title: 'น้ำแข็ง', usageCount: 2, lastUsedAt: '2026-12-31T09:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', deleted: false },
+    { id: 'f-3', title: 'ว่าง', usageCount: 0, lastUsedAt: null, deleted: false },
+  ];
+  const r1 = C.resetFavoriteUsage(list, 'f-1');
+  assert.ok(r1.updatedItem);
+  assert.equal(r1.updatedItem.usageCount, 0);
+  assert.equal(r1.updatedItem.lastUsedAt, null);
+  assert.equal(r1.updatedItem.updatedAt, '2026-12-01T00:00:00.000Z');
+  assert.equal(r1.favorites[1].usageCount, 2);
+  assert.equal(list[0].usageCount, 5); // original untouched
+
+  const rNoop = C.resetFavoriteUsage(list, 'f-3');
+  assert.equal(rNoop.updatedItem, null);
+});
+
 
