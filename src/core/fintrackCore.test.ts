@@ -1447,4 +1447,107 @@ test('formatUnitRowText, composeTitleWithBase, splitTxTitleLines, and normalizeS
   assert.equal(C.normalizeSubItemSymbol('1234567890'), '12345678');
 });
 
+test('composeTitleSelective includes only checked sub-items and keeps main title clean when none checked', () => {
+  const pairs = [
+    { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '1', unit: 'แก้ว', includeInTitle: false },
+    { label: 'อเมริกาโน่น้ำส้ม', price: '70', qty: '1', unit: 'แก้ว', includeInTitle: false },
+  ];
+  assert.equal(C.composeTitleSelective('Café Amazon', pairs, 'th'), 'Café Amazon');
+
+  const onlyFirst = [
+    { ...pairs[0], includeInTitle: true },
+    { ...pairs[1], includeInTitle: false },
+  ];
+  assert.equal(
+    C.composeTitleSelective('Café Amazon', onlyFirst, 'th'),
+    'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว'
+  );
+
+  const both = [
+    { ...pairs[0], includeInTitle: true },
+    { ...pairs[1], includeInTitle: true },
+  ];
+  assert.equal(
+    C.composeTitleSelective('Café Amazon', both, 'th'),
+    'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว, อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว'
+  );
+});
+
+test('splitTxTitleLines fixes duplicated legacy/cloud baseTitle === title entries without corrupting unrelated separators', () => {
+  const seven = C.splitTxTitleLines({
+    title: '7-ELEVEN · PLAYOFF RED 1 ซอง',
+    baseTitle: '7-ELEVEN · PLAYOFF RED 1 ซอง',
+    units: [{ label: 'PLAYOFF RED', qty: '1', unit: 'ซอง' }],
+  }, 'th');
+  assert.equal(seven.mainTitle, '7-ELEVEN');
+  assert.deepEqual(Array.from(seven.subLines), ['PLAYOFF RED 1 ซอง']);
+
+  const cafe = C.splitTxTitleLines({
+    title: 'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว, อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว',
+    baseTitle: 'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว, อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว',
+    units: [
+      { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '1', unit: 'แก้ว' },
+      { label: 'อเมริกาโน่น้ำส้ม', price: '70', qty: '1', unit: 'แก้ว' },
+    ],
+  }, 'th');
+  assert.equal(cafe.mainTitle, 'Café Amazon');
+  assert.deepEqual(Array.from(cafe.subLines), [
+    'เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว',
+    'อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว',
+  ]);
+
+  const branchNotSub = C.splitTxTitleLines({
+    title: '7-ELEVEN · สาขาป่าสัก',
+    baseTitle: '7-ELEVEN · สาขาป่าสัก',
+    units: [{ label: 'PLAYOFF RED', qty: '1', unit: 'ซอง' }],
+  }, 'th');
+  assert.equal(branchNotSub.mainTitle, '7-ELEVEN · สาขาป่าสัก');
+  assert.deepEqual(Array.from(branchNotSub.subLines), ['PLAYOFF RED 1 ซอง']);
+});
+
+test('sub-items propagate to filterTransactions, computeAnalytics grouping, exports, and summarizeAuditEntry', () => {
+  const tx1 = {
+    id: 't1', date: '2026-12-31', time: '09:00', type: 'expense', category: 'อาหารและเครื่องดื่ม',
+    title: 'Café Amazon', baseTitle: 'Café Amazon', details: 'ปตท.ป่าสัก', amount: 130,
+    units: [
+      { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '1', unit: 'แก้ว', includeInTitle: false },
+      { label: 'อเมริกาโน่น้ำส้ม', price: '70', qty: '1', unit: 'แก้ว', includeInTitle: false },
+    ],
+    deleted: false,
+  };
+  const tx2 = {
+    id: 't2', date: '2026-12-30', time: '10:00', type: 'expense', category: 'อาหารและเครื่องดื่ม',
+    title: 'Café Amazon · ชาเขียวนม 55 บาท 1 แก้ว', baseTitle: 'Café Amazon · ชาเขียวนม 55 บาท 1 แก้ว',
+    details: '', amount: 55,
+    units: [{ label: 'ชาเขียวนม', price: '55', qty: '1', unit: 'แก้ว' }],
+    deleted: false,
+  };
+
+  assert.ok(C.getTxSearchText(tx1, 'th').includes('อเมริกาโน่น้ำส้ม'));
+  const filtered = C.filterTransactions([tx1, tx2], { itemQuery: 'อเมริกาโน่' });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, 't1');
+
+  const analytics = C.computeAnalytics([tx1, tx2], 'title');
+  assert.equal(analytics.expenseBreakdown.length, 1);
+  assert.equal(analytics.expenseBreakdown[0].label, 'Café Amazon');
+  assert.equal(analytics.expenseBreakdown[0].value, 185);
+
+  const plain = C.formatTxTitlePlain(tx1, 'th', '▸');
+  assert.equal(plain, 'Café Amazon\n▸ เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว\n▸ อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว');
+
+  const csv = C.generateCsv([tx1], ['title', 'amount'], { lang: 'th', subItemSymbol: '↳' });
+  assert.ok(csv.includes('↳ เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว'));
+  assert.ok(csv.includes('↳ อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว'));
+
+  const xml = C.generateSpreadsheetML([tx1], 'Test', ['title', 'amount'], { lang: 'th', subItemSymbol: '•' });
+  assert.ok(xml.includes('• อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว'));
+
+  const auditText = C.summarizeAuditEntry({ action: 'TX_CREATE', after: tx1 });
+  assert.ok(auditText.includes('Café Amazon'));
+  assert.ok(auditText.includes('2 รายการย่อย'));
+  assert.ok(auditText.includes('อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว'));
+});
+
+
 
