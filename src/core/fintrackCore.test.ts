@@ -1373,4 +1373,78 @@ test('resetFavoriteUsage clears usageCount and lastUsedAt for the target item on
   assert.equal(rNoop.updatedItem, null);
 });
 
+test('calcUnitsTotalPrice sums sub-item prices accurately and skips empty/invalid entries', () => {
+  const empty = C.calcUnitsTotalPrice([
+    { label: 'เอสเปรสโซเย็น', price: '', qty: '1', unit: 'แก้ว' },
+    { label: 'น้ำแข็ง', price: null, qty: '1', unit: 'ถุง' },
+  ]);
+  assert.equal(empty.hasAnyPrice, false);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.pricedCount, 0);
+
+  const cafe = C.calcUnitsTotalPrice([
+    { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '1', unit: 'แก้ว' },
+    { label: 'อเมริกาโน่น้ำส้ม', price: '70', qty: '1', unit: 'แก้ว' },
+  ]);
+  assert.equal(cafe.hasAnyPrice, true);
+  assert.equal(cafe.total, 130);
+  assert.equal(cafe.pricedCount, 2);
+
+  const decimals = C.calcUnitsTotalPrice([
+    { label: 'A', price: '60.1', qty: '1', unit: 'แก้ว' },
+    { label: 'B', price: '70.2', qty: '1', unit: 'แก้ว' },
+    { label: 'C', price: '-5', qty: '1', unit: 'แก้ว' },
+    { label: 'D', price: 'bad', qty: '1', unit: 'แก้ว' },
+  ]);
+  assert.equal(decimals.total, 130.3);
+  assert.equal(decimals.pricedCount, 2);
+});
+
+test('formatUnitRowText, composeTitleWithBase, splitTxTitleLines, and normalizeSubItemSymbol handle new and legacy items', () => {
+  const pairs = [
+    { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '1', unit: 'แก้ว' },
+    { label: 'อเมริกาโน่น้ำส้ม', price: '70', qty: '1', unit: 'แก้ว' },
+  ];
+  assert.equal(C.formatUnitRowText(pairs[0], 'th'), 'เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว');
+  assert.equal(C.formatUnitRowText(pairs[1], 'en'), 'อเมริกาโน่น้ำส้ม 70 THB 1 แก้ว');
+
+  const fullTitle = C.composeTitleWithBase('Café Amazon', pairs, 'th');
+  assert.equal(fullTitle, 'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว, อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว');
+
+  const splitNew = C.splitTxTitleLines({ title: fullTitle, baseTitle: 'Café Amazon', units: pairs }, 'th');
+  assert.equal(splitNew.mainTitle, 'Café Amazon');
+  assert.deepEqual(Array.from(splitNew.subLines), [
+    'เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว',
+    'อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว',
+  ]);
+
+  // Legacy entry with price typed in label and no baseTitle saved
+  const legacyPairs = [
+    { label: 'เอสเปรสโซเย็น หวานปกติ 60 บาท', qty: '1', unit: 'แก้ว' },
+    { label: 'อเมริกาโน่น้ำส้ม 70 บาท', qty: '1', unit: 'แก้ว' },
+  ];
+  const legacyTitle = 'Café Amazon · เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว, อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว';
+  const splitLegacy = C.splitTxTitleLines({ title: legacyTitle, units: legacyPairs }, 'th');
+  assert.equal(splitLegacy.mainTitle, 'Café Amazon');
+  assert.deepEqual(Array.from(splitLegacy.subLines), [
+    'เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว',
+    'อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว',
+  ]);
+
+  // Normal entry with no units
+  const plain = C.splitTxTitleLines({ title: 'ค่าทางด่วน', units: [] }, 'th');
+  assert.equal(plain.mainTitle, 'ค่าทางด่วน');
+  assert.equal(plain.subLines.length, 0);
+
+  // Single-unit item with no separate main title stays as bold main title (no orphan arrow)
+  const singleOnly = C.splitTxTitleLines({ title: 'กาแฟเย็น 2 แก้ว', units: [{ label: 'กาแฟเย็น', qty: '2', unit: 'แก้ว' }] }, 'th');
+  assert.equal(singleOnly.mainTitle, 'กาแฟเย็น 2 แก้ว');
+  assert.equal(singleOnly.subLines.length, 0);
+
+  // Symbol normalization
+  assert.equal(C.normalizeSubItemSymbol(''), '↳');
+  assert.equal(C.normalizeSubItemSymbol('  ▸  '), '▸');
+  assert.equal(C.normalizeSubItemSymbol('1234567890'), '12345678');
+});
+
 

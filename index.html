@@ -505,6 +505,27 @@
     /* Multi-qty & multi-range rows */
     .sub-rows { display: flex; flex-direction: column; gap: 8px; }
     .sub-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sub-units-summary {
+      margin-top: 8px; padding: 6px 10px; border-radius: var(--radius-sm);
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--accent-text); font-size: calc(12px * var(--font-scale, 1)); font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .tx-amount-auto {
+      background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); font-weight: 700;
+    }
+    .tx-sub-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-left: 4px; }
+    .tx-sub-line {
+      display: flex; align-items: flex-start; gap: 5px;
+      font-size: calc(12px * var(--font-scale, 1)); line-height: 1.4; color: var(--text-muted);
+    }
+    .tx-sub-sym { color: var(--accent-text); font-weight: 700; flex-shrink: 0; user-select: none; }
+    .sub-sym-preview {
+      margin-top: 8px; padding: 8px 12px; border-radius: var(--radius-sm);
+      background: var(--surface-2); border: 1px dashed var(--border-strong);
+      font-size: calc(12.5px * var(--font-scale, 1)); line-height: 1.45;
+    }
+    .sub-sym-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
     .map-box {
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
@@ -2041,24 +2062,68 @@
         return best;
       }
 
-      function composeItemNameFromUnits(pairs, fallback) {
-        const clean = (pairs || []).filter(function (p) {
-          return (p.qty !== '' && p.qty !== null && p.qty !== undefined && Number(p.qty) > 0) || (p.unit && String(p.unit).trim()) || (p.label && String(p.label).trim());
-        }).map(function (p) {
-          const lbl = p.label ? String(p.label).trim() : '';
-          const qty = (p.qty !== '' && p.qty !== undefined && p.qty !== null) ? String(p.qty).trim() : '';
-          const unit = p.unit ? String(p.unit).trim() : '';
-          return [lbl, qty, unit].filter(Boolean).join(' ');
+      const DEFAULT_SUB_ITEM_SYMBOL = '↳';
+      function normalizeSubItemSymbol(sym) {
+        const s = typeof sym === 'string' ? sym.trim() : '';
+        if (!s) return DEFAULT_SUB_ITEM_SYMBOL;
+        return Array.from(s).slice(0, 8).join('');
+      }
+
+      function hasValidSubItemData(p) {
+        if (!p || typeof p !== 'object') return false;
+        const hasQty = p.qty !== '' && p.qty !== null && p.qty !== undefined && Number(p.qty) > 0;
+        const hasUnit = Boolean(p.unit && String(p.unit).trim());
+        const hasLabel = Boolean(p.label && String(p.label).trim());
+        const hasPrice = p.price !== '' && p.price !== null && p.price !== undefined && isFinite(Number(p.price)) && Number(p.price) >= 0;
+        return hasQty || hasUnit || hasLabel || hasPrice;
+      }
+
+      function calcUnitsTotalPrice(pairs) {
+        let sum = 0;
+        let pricedCount = 0;
+        (pairs || []).forEach(function (p) {
+          if (!p || typeof p !== 'object') return;
+          if (p.price === '' || p.price === null || p.price === undefined) return;
+          const n = Number(p.price);
+          if (!isFinite(n) || n < 0) return;
+          sum += n;
+          pricedCount += 1;
+        });
+        return {
+          total: Math.round(sum * 100) / 100,
+          hasAnyPrice: pricedCount > 0,
+          pricedCount: pricedCount
+        };
+      }
+
+      function formatUnitRowText(p, lang) {
+        if (!p || typeof p !== 'object') return '';
+        const lbl = p.label ? String(p.label).trim() : '';
+        const unitLabel = lang === 'en' ? 'THB' : 'บาท';
+        let priceTxt = '';
+        if (p.price !== '' && p.price !== null && p.price !== undefined) {
+          const pn = Number(p.price);
+          if (isFinite(pn) && pn >= 0) {
+            const pStr = Number.isInteger(pn) ? String(pn) : pn.toFixed(2).replace(/\.?0+$/, '');
+            priceTxt = pStr + ' ' + unitLabel;
+          }
+        }
+        const qty = (p.qty !== '' && p.qty !== undefined && p.qty !== null) ? String(p.qty).trim() : '';
+        const unit = p.unit ? String(p.unit).trim() : '';
+        return [lbl, priceTxt, qty, unit].filter(Boolean).join(' ');
+      }
+
+      function composeItemNameFromUnits(pairs, fallback, lang) {
+        const clean = (pairs || []).filter(hasValidSubItemData).map(function (p) {
+          return formatUnitRowText(p, lang);
         }).filter(Boolean);
         return clean.length ? clean.join(', ') : (fallback || '');
       }
 
-      function composeTitleWithBase(baseTitle, pairs) {
+      function composeTitleWithBase(baseTitle, pairs, lang) {
         const base = String(baseTitle || '').trim();
-        const validPairs = (pairs || []).filter(function (p) {
-          return (p.qty !== '' && p.qty !== null && p.qty !== undefined && Number(p.qty) > 0) || (p.unit && String(p.unit).trim()) || (p.label && String(p.label).trim());
-        });
-        const unitsPart = composeItemNameFromUnits(validPairs, '');
+        const validPairs = (pairs || []).filter(hasValidSubItemData);
+        const unitsPart = composeItemNameFromUnits(validPairs, '', lang);
         if (!unitsPart) return base;
         if (!base) return unitsPart;
         const lowerBase = base.toLowerCase();
@@ -2066,6 +2131,43 @@
         if (lowerUnits === lowerBase || lowerUnits.indexOf(lowerBase + ' ') === 0) return unitsPart;
         const firstHasLabel = Boolean(validPairs[0] && validPairs[0].label && String(validPairs[0].label).trim());
         return firstHasLabel ? (base + ' · ' + unitsPart) : (base + ' ' + unitsPart);
+      }
+
+      function splitTxTitleLines(tx, lang) {
+        if (!tx || typeof tx !== 'object') return { mainTitle: '', subLines: [] };
+        const fullTitle = String(tx.title || '').trim();
+        const validPairs = (Array.isArray(tx.units) ? tx.units : []).filter(hasValidSubItemData);
+        if (validPairs.length === 0) {
+          return { mainTitle: fullTitle, subLines: [] };
+        }
+        const subLines = validPairs.map(function (p) { return formatUnitRowText(p, lang); }).filter(Boolean);
+        const joinedTh = composeItemNameFromUnits(validPairs, '', 'th');
+        const joinedEn = composeItemNameFromUnits(validPairs, '', 'en');
+        const joinedCur = subLines.join(', ');
+        let base = String(tx.baseTitle || '').trim();
+        if (!base || base === fullTitle) {
+          const candidates = [joinedCur, joinedTh, joinedEn].filter(Boolean);
+          for (let i = 0; i < candidates.length; i++) {
+            const c = candidates[i];
+            if (fullTitle === c) { base = ''; break; }
+            if (fullTitle.endsWith(c)) {
+              base = fullTitle.slice(0, fullTitle.length - c.length).replace(/[\s·]+$/, '');
+              break;
+            }
+          }
+          // Fallback for legacy entries edited before price field existed (strip label+qty+unit tail)
+          if ((!base || base === fullTitle) && fullTitle.indexOf(' · ') !== -1) {
+            base = fullTitle.split(' · ')[0].trim();
+          }
+        }
+        if (base && (base === joinedCur || base === joinedTh || base === joinedEn)) {
+          base = '';
+        }
+        // If there is only 1 sub-item and no separate main title, keep it as a normal bold title (no orphan arrow line)
+        if (!base && validPairs.length === 1) {
+          return { mainTitle: fullTitle, subLines: [] };
+        }
+        return { mainTitle: base, subLines: subLines };
       }
 
       function resolveMapsApiKey(settingsKey, vitePlaceholder) {
@@ -3084,7 +3186,12 @@
             continue;
           }
           const units = Array.isArray(tx.units) ? tx.units.map(function (u) {
-            return { label: String((u && u.label) || ''), qty: (u && u.qty != null) ? String(u.qty) : '', unit: String((u && u.unit) || '') };
+            return {
+              label: String((u && u.label) || ''),
+              price: (u && u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+              qty: (u && u.qty != null) ? String(u.qty) : '',
+              unit: String((u && u.unit) || '')
+            };
           }) : [];
           const loc = tx.location && typeof tx.location === 'object' ? {
             place: String(tx.location.place || ''),
@@ -4039,8 +4146,13 @@
         parseGoogleMapsUrl: parseGoogleMapsUrl,
         levenshtein: levenshtein,
         findTypoSuggestion: findTypoSuggestion,
+        DEFAULT_SUB_ITEM_SYMBOL: DEFAULT_SUB_ITEM_SYMBOL,
+        normalizeSubItemSymbol: normalizeSubItemSymbol,
+        calcUnitsTotalPrice: calcUnitsTotalPrice,
+        formatUnitRowText: formatUnitRowText,
         composeItemNameFromUnits: composeItemNameFromUnits,
         composeTitleWithBase: composeTitleWithBase,
+        splitTxTitleLines: splitTxTitleLines,
         resolveMapsApiKey: resolveMapsApiKey,
         isSessionExpired: isSessionExpired,
         normalizeUserIds: normalizeUserIds,
@@ -4235,7 +4347,11 @@
           mapsUrl: 'วาง URL Google Maps เพื่อดึงชื่อและพิกัดอัตโนมัติ', parseUrl: 'ดึงพิกัด',
           clearCoords: 'ล้างพิกัด', gpsBtn: 'ดึง GPS', mapHint: 'คลิกบนแผนที่จำลองเพื่อปักหมุดพิกัด Lat / Lng',
           unitsHeading: 'จำนวนและหน่วยนับหลายคู่ (ประกอบชื่ออัตโนมัติ)', addUnit: '+ เพิ่มคู่จำนวน/หน่วย',
-          qty: 'จำนวน', unit: 'หน่วย', labelOpt: 'รายการย่อย',
+          qty: 'จำนวน', unit: 'หน่วย', labelOpt: 'รายการย่อย', unitPriceOpt: 'ราคา (บาท)',
+          unitAutoTotalHint: 'รวมจากรายการย่อยอัตโนมัติ', unitSumLabel: 'รวมราคาจากรายการย่อย {n} รายการ',
+          subItemSymbolLabel: 'สัญลักษณ์นำหน้ารายการย่อย (ในตาราง "บันทึกและดูรายการ")',
+          subItemSymbolHint: 'เลือกสัญลักษณ์สำเร็จรูปหรือพิมพ์เองได้ (เช่น ↳, └, ▸, •, –, ») รองรับสูงสุด 8 ตัวอักษร',
+          subItemSymbolPreview: 'ตัวอย่างการแสดงผล',
           multiDay: 'บันทึกหลายวันต่อเนื่อง (ผูกด้วย batchId)', daysCount: 'จำนวนวัน',
           batchTotal: 'ยอดรวมชุดก่อนบันทึก',
           attachments: 'ไฟล์หลักฐาน / ใบเสร็จ & OCR', genReceipt: 'สร้างใบเสร็จทดสอบ OCR',
@@ -4583,7 +4699,11 @@
           mapsUrl: 'Paste Google Maps URL to auto-extract place & Lat/Lng', parseUrl: 'Parse URL',
           clearCoords: 'Clear coords', gpsBtn: 'Use GPS', mapHint: 'Click on the simulated map to drop a Lat / Lng pin',
           unitsHeading: 'Multiple Qty & Unit Pairs (auto-composes title)', addUnit: '+ Add qty/unit row',
-          qty: 'Qty', unit: 'Unit', labelOpt: 'Sub-item',
+          qty: 'Qty', unit: 'Unit', labelOpt: 'Sub-item', unitPriceOpt: 'Price (THB)',
+          unitAutoTotalHint: 'Auto-summed from sub-items', unitSumLabel: 'Subtotal from {n} priced sub-items',
+          subItemSymbolLabel: 'Sub-item prefix symbol (in Transactions table)',
+          subItemSymbolHint: 'Pick a preset or type your own (e.g. ↳, └, ▸, •, –, »), up to 8 characters',
+          subItemSymbolPreview: 'Preview',
           multiDay: 'Multi-day consecutive entries (linked by batchId)', daysCount: 'Days',
           batchTotal: 'Batch total before save',
           attachments: 'Evidence / Receipts & OCR', genReceipt: 'Generate Test OCR Receipt',
@@ -5012,6 +5132,7 @@
         mapLayers: { traffic: false, transit: false, bicycling: false },
         mapHeight: 268,
         coordClickAction: 'new_tab',
+        subItemSymbol: '↳',
         visibleColumns: {},
         customColors: Object.assign({}, DEFAULT_CUSTOM_COLORS, { weekdays: Object.assign({}, DEFAULT_WEEKDAY_COLORS) }),
         dateFormatDefault: 'default',
@@ -6908,14 +7029,26 @@
           '</div>';
         }
 
+        const unitTotals = C.calcUnitsTotalPrice(txForm.units);
+        const autoAmountActive = unitTotals.hasAnyPrice;
+        if (autoAmountActive) {
+          txForm.amount = String(unitTotals.total);
+        }
         const unitRowsHtml = txForm.units.map(function (u, i) {
           return '<div class="sub-row">' +
-            '<input class="input" style="flex:2;min-width:120px;" data-u-lbl="' + i + '" placeholder="' + C.escapeHtml(t('labelOpt')) + '" value="' + C.escapeHtml(u.label || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
-            '<input class="input tabular" style="width:90px;" type="number" step="any" min="0" data-u-qty="' + i + '" placeholder="' + C.escapeHtml(t('qty')) + '" value="' + C.escapeHtml(u.qty) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
-            '<input class="input" style="width:105px;" data-u-unit="' + i + '" placeholder="' + C.escapeHtml(t('unit')) + '" value="' + C.escapeHtml(u.unit || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input" style="flex:2;min-width:140px;" data-u-lbl="' + i + '" placeholder="' + C.escapeHtml(t('labelOpt')) + '" value="' + C.escapeHtml(u.label || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input tabular" style="width:110px;" type="number" step="0.01" min="0" data-u-price="' + i + '" placeholder="' + C.escapeHtml(t('unitPriceOpt')) + '" value="' + C.escapeHtml(u.price != null ? String(u.price) : '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input tabular" style="width:82px;" type="number" step="any" min="0" data-u-qty="' + i + '" placeholder="' + C.escapeHtml(t('qty')) + '" value="' + C.escapeHtml(u.qty) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input" style="width:96px;" data-u-unit="' + i + '" placeholder="' + C.escapeHtml(t('unit')) + '" value="' + C.escapeHtml(u.unit || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
             '<button type="button" class="btn btn-xs btn-danger" data-u-del="' + i + '"' + (!canEdit ? ' disabled' : '') + '>✕</button>' +
           '</div>';
         }).join('');
+        const unitSumBannerHtml = autoAmountActive
+          ? '<div id="unitSumBanner" class="sub-units-summary tabular">' +
+              '<span>' + C.escapeHtml(t('unitSumLabel').replace('{n}', String(unitTotals.pricedCount))) + '</span>' +
+              '<span id="unitSumVal">' + C.formatMoney(unitTotals.total, lang) + ' ' + C.escapeHtml(t('thb')) + '</span>' +
+            '</div>'
+          : '<div id="unitSumBanner" class="sub-units-summary tabular hidden"><span></span><span id="unitSumVal"></span></div>';
 
         const attListHtml = txForm.attachments.map(function (a, i) {
           const safeSrc = C.safeUrl(a.dataUrl);
@@ -6951,7 +7084,19 @@
               if (hasTxCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;"><div>' + renderFormattedDateHtml(tx.date, 'transactions') + '</div><div class="meta-line">' + C.escapeHtml(tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '--:--') + '</div></td>');
               if (hasTxCol('type')) cells.push('<td style="white-space:nowrap;">' + renderTypeBadge(tx.type) + '</td>');
               if (hasTxCol('category')) cells.push('<td>' + (qStr ? highlightSafe(tx.category, qStr) : C.escapeHtml(tx.category)) + '</td>');
-              if (hasTxCol('title')) cells.push('<td><div><strong>' + (qStr ? highlightSafe(tx.title, qStr) : C.escapeHtml(tx.title)) + '</strong></div>' + (tx.batchId ? '<div class="meta-line">Batch: ' + C.escapeHtml(tx.batchId) + '</div>' : '') + '</td>');
+              if (hasTxCol('title')) {
+                const subSym = C.normalizeSubItemSymbol(state.settings.subItemSymbol);
+                const splitT = C.splitTxTitleLines(tx, lang);
+                const mainHtml = splitT.mainTitle
+                  ? '<div><strong>' + (qStr ? highlightSafe(splitT.mainTitle, qStr) : C.escapeHtml(splitT.mainTitle)) + '</strong></div>'
+                  : '';
+                const subHtml = splitT.subLines.length
+                  ? '<div class="tx-sub-list">' + splitT.subLines.map(function (ln) {
+                      return '<div class="tx-sub-line"><span class="tx-sub-sym" aria-hidden="true">' + C.escapeHtml(subSym) + '</span><span>' + (qStr ? highlightSafe(ln, qStr) : C.escapeHtml(ln)) + '</span></div>';
+                    }).join('') + '</div>'
+                  : '';
+                cells.push('<td>' + mainHtml + subHtml + (tx.batchId ? '<div class="meta-line">Batch: ' + C.escapeHtml(tx.batchId) + '</div>' : '') + '</td>');
+              }
               if (hasTxCol('details')) cells.push('<td class="details-cell">' + (tx.details ? (qStr ? highlightSafe(tx.details, qStr) : C.escapeHtml(tx.details)) : '<span class="meta-line">—</span>') + '</td>');
               if (hasTxCol('location')) cells.push('<td style="max-width:220px;word-break:break-word;">' + renderLocationCell(tx, qStr) + '</td>');
               if (hasTxCol('amount')) cells.push('<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + sign + C.formatMoney(tx.amount, lang) + '</td>');
@@ -7001,8 +7146,8 @@
                   '<select id="txCategory" class="select"' + (!canEdit ? ' disabled' : '') + '>' +
                     cats.map(function (c) { return '<option value="' + C.escapeHtml(c) + '"' + (txForm.category === c ? ' selected' : '') + '>' + C.escapeHtml(c) + '</option>'; }).join('') +
                   '</select></div>' +
-                '<div class="col-3"><label class="label" for="txAmount">' + C.escapeHtml(t('amount')) + '</label>' +
-                  '<input id="txAmount" class="input tabular" type="number" step="0.01" min="0.01" required value="' + C.escapeHtml(txForm.amount) + '"' + (!canEdit ? ' disabled' : '') + ' /></div>' +
+                '<div class="col-3"><label class="label" for="txAmount">' + C.escapeHtml(t('amount')) + (autoAmountActive ? ' <span id="txAmountAutoTag" class="meta-line" style="font-weight:600;color:var(--accent-text);margin-left:4px;">(' + C.escapeHtml(t('unitAutoTotalHint')) + ')</span>' : '<span id="txAmountAutoTag" class="meta-line hidden" style="font-weight:600;color:var(--accent-text);margin-left:4px;"></span>') + '</label>' +
+                  '<input id="txAmount" class="input tabular' + (autoAmountActive ? ' tx-amount-auto' : '') + '" type="number" step="0.01" min="0.01" required value="' + C.escapeHtml(txForm.amount) + '"' + (!canEdit ? ' disabled' : (autoAmountActive ? ' readonly' : '')) + ' /></div>' +
                 '<div class="col-3"><label class="label" for="txDate">' + C.escapeHtml(t('date')) + '</label>' +
                   '<div class="cal-wrap">' +
                     '<input id="txDate" class="input tabular" type="date" required value="' + C.escapeHtml(txForm.date) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
@@ -7029,7 +7174,7 @@
               '<hr class="divider" />' +
               '<div class="between" style="margin-bottom:8px;"><span class="label" style="margin:0;">' + C.escapeHtml(t('unitsHeading')) + '</span>' +
                 '<button type="button" class="btn btn-xs" id="btnAddUnit"' + (!canEdit ? ' disabled' : '') + '>' + C.escapeHtml(t('addUnit')) + '</button></div>' +
-              (unitRowsHtml ? '<div class="sub-rows">' + unitRowsHtml + '</div>' : '') +
+              (unitRowsHtml ? '<div class="sub-rows">' + unitRowsHtml + '</div>' + unitSumBannerHtml : '') +
 
               (!txForm.editingId
                 ? '<hr class="divider" /><div class="row" style="gap:14px;">' +
@@ -7755,7 +7900,12 @@
           txForm.amount = sug.amount > 0 ? String(sug.amount) : '';
           txForm.title = sug.title || '';
           txForm.units = Array.isArray(sug.units) ? sug.units.map(function (u) {
-            return { label: String(u.label || ''), qty: u.qty != null ? String(u.qty) : '', unit: String(u.unit || '') };
+            return {
+              label: String(u.label || ''),
+              price: (u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+              qty: u.qty != null ? String(u.qty) : '',
+              unit: String(u.unit || '')
+            };
           }) : [];
           if (txForm.units.length > 0) {
             if (sug.baseTitle) {
@@ -7881,42 +8031,89 @@
           };
         }
 
+        const syncSubItemTotalsAndTitle = function () {
+          const langNow = state.settings.lang || 'th';
+          txForm.title = txForm.units.length === 0
+            ? (txForm.baseTitle || '')
+            : C.composeTitleWithBase(txForm.baseTitle, txForm.units, langNow);
+          const titleEl = document.getElementById('txTitle');
+          if (titleEl) titleEl.value = txForm.title;
+          const totals = C.calcUnitsTotalPrice(txForm.units);
+          const amtEl = document.getElementById('txAmount');
+          const tagEl = document.getElementById('txAmountAutoTag');
+          const sumEl = document.getElementById('unitSumBanner');
+          const sumValEl = document.getElementById('unitSumVal');
+          if (totals.hasAnyPrice) {
+            txForm.amount = String(totals.total);
+            if (amtEl) {
+              amtEl.value = txForm.amount;
+              amtEl.readOnly = true;
+              amtEl.classList.add('tx-amount-auto');
+            }
+            if (tagEl) {
+              tagEl.textContent = '(' + t('unitAutoTotalHint') + ')';
+              tagEl.classList.remove('hidden');
+            }
+            if (sumEl) {
+              sumEl.classList.remove('hidden');
+              const lblSpan = sumEl.querySelector('span');
+              if (lblSpan) lblSpan.textContent = t('unitSumLabel').replace('{n}', String(totals.pricedCount));
+            }
+            if (sumValEl) sumValEl.textContent = C.formatMoney(totals.total, langNow) + ' ' + t('thb');
+          } else {
+            if (amtEl) {
+              amtEl.readOnly = false;
+              amtEl.classList.remove('tx-amount-auto');
+            }
+            if (tagEl) tagEl.classList.add('hidden');
+            if (sumEl) sumEl.classList.add('hidden');
+          }
+          const prev = document.getElementById('batchTotalPreview');
+          if (prev) prev.textContent = C.formatMoney((Number(txForm.amount) || 0) * Math.max(1, Number(txForm.daysCount) || 1), langNow);
+        };
         const addUnit = document.getElementById('btnAddUnit');
         if (addUnit) addUnit.onclick = function () {
           if (txForm.units.length === 0) {
             txForm.baseTitle = (txForm.title || '').trim();
           }
-          txForm.units.push({ label: '', qty: '', unit: '' });
-          txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
+          txForm.units.push({ label: '', price: '', qty: '', unit: '' });
+          txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units, state.settings.lang || 'th');
           renderTransactionsTab();
         };
         sec.querySelectorAll('[data-u-lbl]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-lbl'))].label = inp.value;
-            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
-            document.getElementById('txTitle').value = txForm.title;
+            syncSubItemTotalsAndTitle();
+          };
+        });
+        sec.querySelectorAll('[data-u-price]').forEach(function (inp) {
+          inp.oninput = function () {
+            txForm.units[Number(inp.getAttribute('data-u-price'))].price = inp.value;
+            syncSubItemTotalsAndTitle();
           };
         });
         sec.querySelectorAll('[data-u-qty]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-qty'))].qty = inp.value;
-            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
-            document.getElementById('txTitle').value = txForm.title;
+            syncSubItemTotalsAndTitle();
           };
         });
         sec.querySelectorAll('[data-u-unit]').forEach(function (inp) {
           inp.oninput = function () {
             txForm.units[Number(inp.getAttribute('data-u-unit'))].unit = inp.value;
-            txForm.title = C.composeTitleWithBase(txForm.baseTitle, txForm.units);
-            document.getElementById('txTitle').value = txForm.title;
+            syncSubItemTotalsAndTitle();
           };
         });
         sec.querySelectorAll('[data-u-del]').forEach(function (btn) {
           btn.onclick = function () {
             txForm.units.splice(Number(btn.getAttribute('data-u-del')), 1);
+            const totals = C.calcUnitsTotalPrice(txForm.units);
+            if (totals.hasAnyPrice) {
+              txForm.amount = String(totals.total);
+            }
             txForm.title = txForm.units.length === 0
               ? (txForm.baseTitle || '')
-              : C.composeTitleWithBase(txForm.baseTitle, txForm.units);
+              : C.composeTitleWithBase(txForm.baseTitle, txForm.units, state.settings.lang || 'th');
             renderTransactionsTab();
           };
         });
@@ -8067,9 +8264,10 @@
         if (form) form.onsubmit = function (e) {
           e.preventDefault();
           if (!isAdmin()) return;
-          const amount = parseFloat(txForm.amount);
-          if (!isFinite(amount) || amount <= 0) { toast('Invalid amount', 'error'); return; }
-          if (!txForm.title.trim()) { toast('Item name required', 'error'); return; }
+          const unitTotalsOnSave = C.calcUnitsTotalPrice(txForm.units);
+          const amount = unitTotalsOnSave.hasAnyPrice ? unitTotalsOnSave.total : parseFloat(txForm.amount);
+          if (!isFinite(amount) || amount <= 0) { toast(state.settings.lang === 'en' ? 'Invalid amount' : 'กรุณาระบุจำนวนเงินที่ถูกต้อง', 'error'); return; }
+          if (!txForm.title.trim()) { toast(state.settings.lang === 'en' ? 'Item name required' : 'กรุณาระบุชื่อรายการ', 'error'); return; }
           const pendingFavId = (!txForm.editingId && txForm.pendingFavoriteId) ? txForm.pendingFavoriteId : null;
           snapshotTxsForUndo();
 
@@ -8079,6 +8277,15 @@
           const atts = txForm.attachments.map(function (a) {
             return Object.assign({}, a, { drivePath: C.buildDrivePath(a.name, txForm.date) });
           });
+          const savedUnits = txForm.units.map(function (u) {
+            return {
+              label: String(u.label || ''),
+              price: (u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+              qty: (u.qty != null) ? String(u.qty) : '',
+              unit: String(u.unit || '')
+            };
+          });
+          const savedBaseTitle = txForm.units.length > 0 ? String(txForm.baseTitle || '').trim() : txForm.title.trim();
 
           if (txForm.editingId) {
             const idx = state.transactions.findIndex(function (x) { return x.id === txForm.editingId; });
@@ -8086,9 +8293,9 @@
               const before = Object.assign({}, state.transactions[idx]);
               state.transactions[idx] = Object.assign({}, before, {
                 type: txForm.type, category: txForm.category, amount: amount,
-                title: txForm.title.trim(), details: (txForm.details || '').trim(),
+                title: txForm.title.trim(), baseTitle: savedBaseTitle, details: (txForm.details || '').trim(),
                 date: txForm.date, time: txForm.time || '',
-                units: txForm.units.slice(), location: loc, attachments: atts
+                units: savedUnits, location: loc, attachments: atts
               });
               pushAudit('TX_UPDATE', before, state.transactions[idx]);
               if (typeof cloudSyncTransaction === 'function') cloudSyncTransaction(state.transactions[idx]);
@@ -8104,9 +8311,9 @@
               const dStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
               const tx = {
                 id: 'tx-' + Date.now() + '-' + i, date: dStr, time: txForm.time || '',
-                type: txForm.type, category: txForm.category, title: txForm.title.trim(),
+                type: txForm.type, category: txForm.category, title: txForm.title.trim(), baseTitle: savedBaseTitle,
                 details: (txForm.details || '').trim(), amount: amount,
-                units: txForm.units.slice(), location: loc, batchId: batchId, deleted: false,
+                units: savedUnits.map(function (u) { return Object.assign({}, u); }), location: loc, batchId: batchId, deleted: false,
                 attachments: i === 0 ? atts : [],
                 createdBy: currentUser().username, createdAt: new Date().toISOString()
               };
@@ -8120,9 +8327,9 @@
           } else {
             const tx = {
               id: 'tx-' + Date.now(), date: txForm.date, time: txForm.time || '',
-              type: txForm.type, category: txForm.category, title: txForm.title.trim(),
+              type: txForm.type, category: txForm.category, title: txForm.title.trim(), baseTitle: savedBaseTitle,
               details: (txForm.details || '').trim(), amount: amount,
-              units: txForm.units.slice(), location: loc, batchId: null, deleted: false,
+              units: savedUnits, location: loc, batchId: null, deleted: false,
               attachments: atts, createdBy: currentUser().username, createdAt: new Date().toISOString()
             };
             state.transactions.unshift(tx);
@@ -8206,12 +8413,16 @@
             if (act === 'att') openEvidenceModal(tx);
             else if (act === 'dup') openDuplicateModal([id]);
             else if (act === 'edit') {
-              const unitCopy = (tx.units || []).map(function (u) { return Object.assign({}, u); });
-              const pureUnits = C.composeItemNameFromUnits(unitCopy, '');
-              let baseTitle = tx.title;
-              if (pureUnits && tx.title.endsWith(pureUnits)) {
-                baseTitle = tx.title.slice(0, tx.title.length - pureUnits.length).replace(/[\s·]+$/, '');
-              }
+              const unitCopy = (tx.units || []).map(function (u) {
+                return {
+                  label: String((u && u.label) || ''),
+                  price: (u && u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+                  qty: (u && u.qty != null) ? String(u.qty) : '',
+                  unit: String((u && u.unit) || '')
+                };
+              });
+              const splitInfo = C.splitTxTitleLines(tx, state.settings.lang || 'th');
+              const baseTitle = splitInfo.mainTitle || '';
               txForm = {
                 editingId: tx.id, type: tx.type, category: tx.category, amount: tx.amount,
                 title: tx.title, details: tx.details || '', baseTitle: baseTitle, date: tx.date, time: tx.time || '',
@@ -11417,6 +11628,25 @@
                   '<input id="setApiKey" type="password" class="input" value="' + C.escapeHtml(s.geminiApiKey || '') + '" autocomplete="off" />' +
                   '<button type="button" class="btn btn-sm" id="btnToggleKey">' + C.escapeHtml(t('showKey')) + '</button>' +
                 '</div></div>' +
+              '<div class="col-12"><label class="label" for="setSubItemSymbol">' + C.escapeHtml(t('subItemSymbolLabel')) + '</label>' +
+                '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;">' +
+                  '<input id="setSubItemSymbol" class="input" maxlength="8" style="width:96px;text-align:center;font-weight:700;" value="' + C.escapeHtml(C.normalizeSubItemSymbol(s.subItemSymbol)) + '" />' +
+                  '<div class="sub-sym-presets" style="margin-top:0;">' +
+                    ['↳', '└', '▸', '•', '–', '»', '◆', '✓'].map(function (sym) {
+                      const active = C.normalizeSubItemSymbol(s.subItemSymbol) === sym ? ' btn-primary' : '';
+                      return '<button type="button" class="btn btn-xs' + active + '" data-sub-sym="' + C.escapeHtml(sym) + '">' + C.escapeHtml(sym) + '</button>';
+                    }).join('') +
+                  '</div>' +
+                '</div>' +
+                '<div class="meta-line" style="margin-top:4px;">' + C.escapeHtml(t('subItemSymbolHint')) + '</div>' +
+                '<div class="sub-sym-preview">' +
+                  '<div class="meta-line" style="margin-bottom:4px;">' + C.escapeHtml(t('subItemSymbolPreview')) + ':</div>' +
+                  '<div><strong>Café Amazon</strong></div>' +
+                  '<div class="tx-sub-list">' +
+                    '<div class="tx-sub-line"><span class="tx-sub-sym" data-sub-sym-prev>' + C.escapeHtml(C.normalizeSubItemSymbol(s.subItemSymbol)) + '</span><span>เอสเปรสโซเย็น หวานปกติ 60 บาท 1 แก้ว</span></div>' +
+                    '<div class="tx-sub-line"><span class="tx-sub-sym" data-sub-sym-prev>' + C.escapeHtml(C.normalizeSubItemSymbol(s.subItemSymbol)) + '</span><span>อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว</span></div>' +
+                  '</div>' +
+                '</div></div>' +
               '<div class="col-12"><div class="label">' + C.escapeHtml(t('shortcutsLabel')) + '</div>' +
                 '<div class="form-grid">' +
                   ['undo', 'redo', 'newEntry', 'search'].map(function (k) {
@@ -11508,11 +11738,28 @@
           }
           toast(t('mapsSavedToast'), 'success');
         };
+        const symIn = document.getElementById('setSubItemSymbol');
+        const refreshSymPreview = function (val) {
+          const norm = C.normalizeSubItemSymbol(val);
+          sec.querySelectorAll('[data-sub-sym-prev]').forEach(function (el) { el.textContent = norm; });
+          sec.querySelectorAll('[data-sub-sym]').forEach(function (b) {
+            b.classList.toggle('btn-primary', b.getAttribute('data-sub-sym') === norm);
+          });
+        };
+        if (symIn) symIn.oninput = function () { refreshSymPreview(symIn.value); };
+        sec.querySelectorAll('[data-sub-sym]').forEach(function (btn) {
+          btn.onclick = function () {
+            const sym = btn.getAttribute('data-sub-sym');
+            if (symIn) symIn.value = sym;
+            refreshSymPreview(sym);
+          };
+        });
         document.getElementById('settingsForm').onsubmit = function (e) {
           e.preventDefault();
           const before = Object.assign({}, state.settings);
           state.settings.appName = document.getElementById('setAppName').value.trim() || 'FinTrack Cloud';
           state.settings.geminiApiKey = document.getElementById('setApiKey').value.trim();
+          state.settings.subItemSymbol = C.normalizeSubItemSymbol(document.getElementById('setSubItemSymbol').value);
           sec.querySelectorAll('.shortcut-cap').forEach(function (inp) {
             state.settings.shortcuts[inp.getAttribute('data-sc')] = inp.value;
           });
