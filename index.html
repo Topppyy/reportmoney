@@ -927,11 +927,13 @@
     }
 
     /* Print Styles */
+    #printRoot { display: none; }
     @media print {
-      body { background: #fff !important; color: #000 !important; font-size: 11pt; }
-      .topbar, .session-bar, .tabs-bar, .no-print, .toast-stack, .modal-backdrop, .pager, .tz-dock, .tz-floating { display: none !important; }
+      html, body { background: #fff !important; color: #0f172a !important; font-size: 10pt; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+      .topbar, .session-bar, .tabs-bar, .no-print, .toast-stack, .modal-backdrop, .pager, .tz-dock, .tz-floating, #loginView { display: none !important; }
       .main { max-width: 100%; padding: 0; }
       .panel { border: 1px solid #ccc; box-shadow: none; break-inside: avoid; }
+      .table-wrap { overflow: visible !important; max-height: none !important; }
       .print-header {
         display: block !important;
         margin-bottom: 14px;
@@ -940,17 +942,39 @@
       }
       .print-header h2 { margin: 0 0 4px; font-size: 16pt; }
       .print-header p { margin: 0; font-size: 9.5pt; color: #444; }
-      .amt-income { color: var(--income) !important; }
-      .amt-expense { color: var(--expense) !important; }
+      .amt-income { color: #0f766e !important; }
+      .amt-expense { color: #be123c !important; }
       .export-preview-table thead th {
         background: var(--export-hdr-bg, #e2e8f0) !important;
         color: var(--export-hdr-text, #0f172a) !important;
         border-color: var(--export-border, #cbd5e1) !important;
       }
       .export-preview-table td { border-color: var(--export-border, #e2e8f0) !important; }
-      #loginView { display: none !important; }
       .tab-panel { display: none !important; }
       .tab-panel.print-active { display: block !important; }
+      body.printing-report .main { display: none !important; }
+      body.printing-report #printRoot { display: block !important; width: 100% !important; background: #fff !important; color: #0f172a !important; }
+      body.printing-report .print-sheet {
+        width: 100% !important; max-width: none !important; margin: 0 !important;
+        padding: 0 !important; box-shadow: none !important; border: 0 !important;
+        zoom: 1 !important;
+      }
+      body.printing-report .print-table { font-size: 8.5pt !important; }
+      body.printing-report .print-table thead { display: table-header-group; }
+      body.printing-report .print-table tfoot { display: table-row-group; }
+      body.printing-report .print-table tr { break-inside: avoid; page-break-inside: avoid; }
+      body.printing-report .print-kpi-grid { break-inside: avoid; }
+      body.printing-report .print-sheet-footer { break-inside: avoid; }
+      body.printing-report .print-table th,
+      body.printing-report .print-table td { padding: 5px 6px !important; }
+      body.printing-report .print-table thead th {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body.printing-report .print-table tbody tr.zebra td {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
     }
 
     /* Custom Theme Studio, Badges & Presets */
@@ -1076,10 +1100,10 @@
     .cal-day.today { border-color: var(--accent); font-weight: 700; }
     .cal-day.selected { background: var(--accent); color: #FFFFFF; font-weight: 700; }
 
-    /* Configurable Sticky Table Headers */
-    html.sticky-table-headers .table-wrap { max-height: 70vh; overflow: auto; }
+    /* Table Containers: expand naturally to show full page size without inner vertical scrollbar */
+    html.sticky-table-headers .table-wrap { max-height: none; overflow-x: auto; overflow-y: visible; }
     html.sticky-table-headers .table-wrap thead th {
-      position: sticky; top: 0; z-index: 4;
+      position: static;
       background: var(--surface-2);
       box-shadow: inset 0 -1px 0 var(--border-strong);
     }
@@ -1296,6 +1320,169 @@
       background: var(--surface-2); padding: 8px 10px;
     }
 
+    /* Export Report Builder & Full-Detail Print Preview Modal */
+    .exp-builder-section {
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .exp-builder-title {
+      font-size: 12.5px; font-weight: 700; color: var(--text);
+      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .exp-filter-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 12px; align-items: end;
+    }
+    @media (max-width: 960px) {
+      .exp-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .exp-filter-grid { grid-template-columns: 1fr; }
+    }
+    .exp-preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .exp-logo-box {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 8px 10px; border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm); background: var(--surface-2);
+    }
+    .exp-logo-preview {
+      max-height: 44px; max-width: 140px; object-fit: contain;
+      background: #fff; border: 1px solid var(--border); border-radius: 4px; padding: 3px;
+    }
+    .exp-pick-summary {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 8px 10px; border-radius: var(--radius-sm);
+      border: 1px solid var(--accent-border); background: var(--accent-soft);
+      font-size: 12.5px; color: var(--text);
+    }
+    .exp-pick-table-wrap { margin-top: 8px; }
+    .exp-chk-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+      gap: 8px 14px;
+    }
+    .exp-chk-item {
+      display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+      font-size: 13px; color: var(--text); line-height: 1.4;
+    }
+
+    .modal.full-preview {
+      max-width: min(1260px, 96vw);
+      width: 96vw;
+      height: calc(100vh - 28px);
+      max-height: calc(100vh - 28px);
+    }
+    .modal.full-preview .modal-body {
+      padding: 0; background: #cbd5e1;
+      overflow-y: auto; overflow-x: auto; flex: 1 1 auto;
+    }
+    .print-preview-toolbar {
+      position: sticky; top: 0; z-index: 6;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px;
+      padding: 10px 16px; background: #0f172a; color: #f8fafc;
+      border-bottom: 1px solid #334155; font-size: 12.5px;
+    }
+    .print-preview-stage {
+      padding: 20px 16px 36px;
+      display: flex; justify-content: center; align-items: flex-start;
+      min-height: 100%;
+    }
+    .print-sheet {
+      background: #ffffff; color: #0f172a;
+      width: 210mm; max-width: 100%;
+      box-sizing: border-box;
+      padding: 14mm 13mm;
+      border-radius: 4px;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.28);
+      font-family: inherit; line-height: 1.45;
+      transform-origin: top center;
+    }
+    .print-sheet.landscape { width: 297mm; }
+    .print-sheet-header {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 16px; padding-bottom: 10px; margin-bottom: 12px;
+      border-bottom: 2px solid #0f172a;
+    }
+    .print-sheet-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .print-sheet-logo {
+      max-height: 54px; max-width: 160px; object-fit: contain; flex-shrink: 0;
+    }
+    .print-sheet-title { margin: 0; font-size: 19px; font-weight: 700; color: #0f172a; line-height: 1.25; }
+    .print-sheet-sub { margin: 3px 0 0; font-size: 12px; color: #475569; }
+    .print-sheet-meta {
+      text-align: right; font-size: 11px; color: #475569; white-space: nowrap; flex-shrink: 0;
+    }
+    .print-kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+      margin-bottom: 12px;
+    }
+    .print-kpi-card {
+      border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px;
+      background: #f8fafc;
+    }
+    .print-kpi-card .pk-label { font-size: 10.5px; color: #475569; font-weight: 600; }
+    .print-kpi-card .pk-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .print-kpi-card .pk-val.inc { color: #0f766e; }
+    .print-kpi-card .pk-val.exp { color: #be123c; }
+    .print-kpi-card .pk-val.net-pos { color: #1d4ed8; }
+    .print-kpi-card .pk-val.net-neg { color: #be123c; }
+    .print-table {
+      width: 100%; border-collapse: collapse; table-layout: auto;
+      font-size: 11.5px; color: #0f172a;
+    }
+    .print-sheet.density-compact .print-table { font-size: 10px; }
+    .print-sheet.density-compact .print-table th,
+    .print-sheet.density-compact .print-table td { padding: 4px 5px; }
+    .print-sheet.density-comfortable .print-table th,
+    .print-sheet.density-comfortable .print-table td { padding: 8px 9px; }
+    .print-sheet.fscale-sm .print-table { font-size: 10px; }
+    .print-sheet.fscale-lg .print-table { font-size: 12.5px; }
+    .print-table thead th {
+      background: var(--export-hdr-bg, #0f172a);
+      color: var(--export-hdr-text, #ffffff);
+      border: 1px solid #94a3b8;
+      padding: 7px 8px; text-align: left; font-weight: 700;
+      white-space: nowrap;
+    }
+    .print-table thead th.num { text-align: right; }
+    .print-table thead th.ctr { text-align: center; }
+    .print-table tbody td {
+      border: 1px solid #cbd5e1; padding: 6px 8px;
+      vertical-align: top; color: #0f172a;
+      word-break: break-word; overflow-wrap: anywhere;
+    }
+    .print-table tbody tr.zebra td { background: #f8fafc; }
+    .print-table tbody td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .print-table tbody td.ctr { text-align: center; white-space: nowrap; }
+    .print-table tbody td.inc { color: #0f766e; font-weight: 700; }
+    .print-table tbody td.exp { color: #be123c; font-weight: 700; }
+    .print-table tfoot td {
+      border: 1px solid #64748b; background: #e2e8f0;
+      padding: 8px; font-weight: 700; color: #0f172a;
+    }
+    .print-type-tag {
+      display: inline-block; padding: 1px 6px; border-radius: 4px;
+      font-size: 10px; font-weight: 700; border: 1px solid transparent;
+    }
+    .print-type-tag.inc { color: #0f766e; background: #ccfbf1; border-color: #99f6e4; }
+    .print-type-tag.exp { color: #be123c; background: #ffe4e6; border-color: #fecdd3; }
+    .print-sub-line { font-size: 10.5px; color: #334155; margin-top: 2px; line-height: 1.35; }
+    .print-muted { font-size: 10px; color: #64748b; }
+    .print-sheet-footer {
+      margin-top: 16px; padding-top: 10px; border-top: 1px solid #94a3b8;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 16px; font-size: 11px; color: #475569;
+    }
+    .print-sig-line {
+      min-width: 190px; text-align: center; padding-top: 24px;
+      border-top: 1px solid #475569; font-size: 10.5px; color: #334155;
+    }
+    @media (max-width: 720px) {
+      .print-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .print-sheet-header { flex-direction: column; }
+      .print-sheet-meta { text-align: left; }
+    }
+
     /* Favorites Reorder & Usage Badge + Font Scale + Cloud Realtime Sync */
     .fav-card[draggable="true"] { cursor: grab; }
     .fav-card.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
@@ -1463,6 +1650,7 @@
       <section id="tab-backup" class="tab-panel hidden" role="tabpanel"></section>
       <section id="tab-settings" class="tab-panel hidden" role="tabpanel"></section>
     </main>
+    <div id="printRoot" aria-hidden="true"></div>
 
     <div id="tzDockLeft" class="tz-dock tz-dock-left no-print hidden" aria-label="World clocks left"></div>
     <div id="tzDockRight" class="tz-dock tz-dock-right no-print hidden" aria-label="World clocks right"></div>
@@ -2653,6 +2841,433 @@
           .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
       }
 
+      function xmlCleanText(v) {
+        return String(v === null || v === undefined ? '' : v)
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+      }
+
+      function sanitizeSheetName(name) {
+        const cleaned = xmlCleanText(name).replace(/[\[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim();
+        return (cleaned || 'FinTrack').slice(0, 31);
+      }
+
+      function bytesToBase64(u8) {
+        const arr = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < arr.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+        }
+        return btoa(bin);
+      }
+
+      const CRC32_TABLE = (function () {
+        const t = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let j = 0; j < 8; j++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          t[i] = c >>> 0;
+        }
+        return t;
+      })();
+
+      function crc32Bytes(u8) {
+        const arr = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < arr.length; i++) {
+          crc = CRC32_TABLE[(crc ^ arr[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function buildZipBytes(files) {
+        const enc = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+        const dosTime = 0x0000;
+        const dosDate = 0x5421; // 2022-01-01
+        const entries = Array.isArray(files) ? files : [];
+
+        entries.forEach(function (f) {
+          const nameBytes = enc.encode(String(f.name || 'file'));
+          const dataBytes = f.data instanceof Uint8Array ? f.data : enc.encode(String(f.data || ''));
+          const crc = crc32Bytes(dataBytes);
+          const size = dataBytes.length;
+
+          // Local File Header (30 bytes + name)
+          const lfh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lfh.buffer);
+          lv.setUint32(0, 0x04034B50, true); // signature
+          lv.setUint16(4, 20, true);         // version needed
+          lv.setUint16(6, 0x0800, true);     // UTF-8 filename flag
+          lv.setUint16(8, 0, true);          // method: STORE
+          lv.setUint16(10, dosTime, true);
+          lv.setUint16(12, dosDate, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, size, true);
+          lv.setUint32(22, size, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          lfh.set(nameBytes, 30);
+
+          localParts.push(lfh, dataBytes);
+
+          // Central Directory Header (46 bytes + name)
+          const cdh = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(cdh.buffer);
+          cv.setUint32(0, 0x02014B50, true); // signature
+          cv.setUint16(4, 20, true);         // version made by
+          cv.setUint16(6, 20, true);         // version needed
+          cv.setUint16(8, 0x0800, true);     // UTF-8 flag
+          cv.setUint16(10, 0, true);         // method: STORE
+          cv.setUint16(12, dosTime, true);
+          cv.setUint16(14, dosDate, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);         // extra len
+          cv.setUint16(32, 0, true);         // comment len
+          cv.setUint16(34, 0, true);         // disk start
+          cv.setUint16(36, 0, true);         // int attrs
+          cv.setUint32(38, 0, true);         // ext attrs
+          cv.setUint32(42, offset, true);    // rel offset
+          cdh.set(nameBytes, 46);
+          centralParts.push(cdh);
+
+          offset += lfh.length + size;
+        });
+
+        const cdStart = offset;
+        let cdSize = 0;
+        centralParts.forEach(function (p) { cdSize += p.length; });
+
+        // End of Central Directory Record (22 bytes)
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054B50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cdSize, true);
+        ev.setUint32(16, cdStart, true);
+        ev.setUint16(20, 0, true);
+
+        const total = offset + cdSize + eocd.length;
+        const out = new Uint8Array(total);
+        let pos = 0;
+        localParts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+        centralParts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+        out.set(eocd, pos);
+        return out;
+      }
+
+      function colIndexToExcelLetter(idx) {
+        let n = idx + 1;
+        let s = '';
+        while (n > 0) {
+          const r = (n - 1) % 26;
+          s = String.fromCharCode(65 + r) + s;
+          n = Math.floor((n - 1) / 26);
+        }
+        return s;
+      }
+
+      function hexToArgb(hex, fallback) {
+        const parsed = parseColorInput(hex) || parseColorInput(fallback) || '#0F172A';
+        return 'FF' + parsed.replace('#', '').toUpperCase();
+      }
+
+      function generateXlsxBytes(txs, title, visibleCols, styleOpts) {
+        const opts = styleOpts || {};
+        const isEn = opts.lang === 'en';
+        const hdrBgArgb = hexToArgb(opts.headerBg, '#0F172A');
+        const hdrTxParsed = parseColorInput(opts.headerText) || pickReadableText(parseColorInput(opts.headerBg) || '#0F172A');
+        const hdrTxArgb = hexToArgb(hdrTxParsed, '#FFFFFF');
+        const incArgb = hexToArgb(opts.incomeColor, '#0F766E');
+        const expArgb = hexToArgb(opts.expenseColor, '#BE123C');
+        const datePat = opts.datePattern || 'default';
+        const timeFmt = opts.timeFormat || '24h';
+        const lang = opts.lang || 'th';
+        const showSubItems = opts.showSubItems !== false;
+        const showCoords = opts.showCoords !== false;
+        const zebraRows = opts.zebraRows !== false;
+        const sheetName = sanitizeSheetName(title || 'FinTrack Cloud');
+        const isLandscape = opts.orientation === 'landscape';
+
+        const allCols = [
+          { key: 'date', header: isEn ? 'Date' : 'วันที่', type: 'str', width: 15, get: function (tx) { return datePat === 'default' ? (tx.date || '') : formatDateWithPattern(tx.date, datePat, lang); } },
+          { key: 'date', header: isEn ? 'Time' : 'เวลา', type: 'str', width: 10, get: function (tx) { return tx.time ? formatTimeWithMode(tx.time, timeFmt) : ''; } },
+          { key: 'type', header: isEn ? 'Type' : 'ประเภท', type: 'type', width: 12, get: function (tx) { return tx.type === 'income' ? (isEn ? 'Income' : 'รายรับ') : (isEn ? 'Expense' : 'รายจ่าย'); } },
+          { key: 'category', header: isEn ? 'Category' : 'หมวดหมู่', type: 'str', width: 20, get: function (tx) { return tx.category || ''; } },
+          { key: 'title', header: isEn ? 'Title' : 'ชื่อรายการ', type: 'str', width: 38, get: function (tx) {
+            if (!showSubItems) return splitTxTitleLines(tx, lang).mainTitle || tx.title || '';
+            return formatTxTitlePlain(tx, lang, opts.subItemSymbol);
+          } },
+          { key: 'details', header: isEn ? 'Details' : 'รายละเอียดเพิ่มเติม', type: 'str', width: 28, get: function (tx) { return tx.details || ''; } },
+          { key: 'amount', header: isEn ? 'Amount (THB)' : 'จำนวนเงิน (บาท)', type: 'num', width: 17, get: function (tx) { return Number(tx.amount || 0); } },
+          { key: 'location', header: isEn ? 'Place' : 'สถานที่', type: 'str', width: 24, get: function (tx) { return (tx.location && tx.location.place) || ''; } },
+          { key: 'coords', header: 'Lat', type: 'str', width: 13, get: function (tx) { return (tx.location && tx.location.lat != null) ? String(tx.location.lat) : ''; } },
+          { key: 'coords', header: 'Lng', type: 'str', width: 13, get: function (tx) { return (tx.location && tx.location.lng != null) ? String(tx.location.lng) : ''; } },
+          { key: 'attachments', header: isEn ? 'Attachments' : 'ไฟล์หลักฐาน', type: 'str', width: 24, get: function (tx) { return (tx.attachments || []).map(function (a) { return a.drivePath || a.name; }).join('; '); } },
+          { key: 'title', header: 'BatchID', type: 'str', width: 16, get: function (tx) { return tx.batchId || ''; } },
+          { key: 'title', header: 'ID', type: 'str', width: 16, get: function (tx) { return tx.id || ''; } }
+        ];
+        const activeSet = Array.isArray(visibleCols) && visibleCols.length > 0 ? new Set(visibleCols) : null;
+        const finalCols = allCols.filter(function (c) {
+          if (c.key === 'coords') return showCoords && (!activeSet || activeSet.has('location'));
+          if (!activeSet) return true;
+          return activeSet.has(c.key);
+        });
+        if (!finalCols.length) finalCols.push(allCols[0], allCols[4], allCols[6]);
+
+        const colCount = finalCols.length;
+        const lastColLetter = colIndexToExcelLetter(colCount - 1);
+        const xmlStrCell = function (ref, text, styleIdx) {
+          const clean = xmlEsc(xmlCleanText(text));
+          return '<c r="' + ref + '" s="' + styleIdx + '" t="inlineStr"><is><t xml:space="preserve">' + clean + '</t></is></c>';
+        };
+        const xmlNumCell = function (ref, num, styleIdx) {
+          const val = isFinite(Number(num)) ? Number(num) : 0;
+          return '<c r="' + ref + '" s="' + styleIdx + '" t="n"><v>' + val.toFixed(2) + '</v></c>';
+        };
+
+        // Styles index map:
+        // 0: default text (wrap, top)
+        // 1: title (bold 14pt)
+        // 2: subtitle / meta (muted 10pt)
+        // 3: table header (bold, custom bg/fg, border)
+        // 4: data text normal (wrap, top, border)
+        // 5: data text zebra (fill #F8FAFC, wrap, top, border)
+        // 6: income amount normal (bold green, #,##0.00, border)
+        // 7: expense amount normal (bold red, #,##0.00, border)
+        // 8: income amount zebra
+        // 9: expense amount zebra
+        // 10: income label normal (bold green, border)
+        // 11: expense label normal (bold red, border)
+        // 12: income label zebra
+        // 13: expense label zebra
+        // 14: totals label (bold, fill #E2E8F0, border)
+        // 15: totals income num (bold green, fill #E2E8F0, #,##0.00, border)
+        // 16: totals expense num (bold red, fill #E2E8F0, #,##0.00, border)
+        // 17: totals net num (bold navy, fill #E2E8F0, #,##0.00, border)
+        const sheetRows = [];
+        const merges = [];
+        let rNum = 1;
+
+        if (opts.showTitle !== false) {
+          sheetRows.push('<row r="' + rNum + '" ht="26" customHeight="1">' + xmlStrCell('A' + rNum, title || 'FinTrack Cloud', 1) + '</row>');
+          if (colCount > 1) merges.push('A' + rNum + ':' + lastColLetter + rNum);
+          rNum++;
+        }
+        if (opts.showSubtitle !== false && opts.subtitle) {
+          sheetRows.push('<row r="' + rNum + '" ht="19" customHeight="1">' + xmlStrCell('A' + rNum, opts.subtitle, 2) + '</row>');
+          if (colCount > 1) merges.push('A' + rNum + ':' + lastColLetter + rNum);
+          rNum++;
+        }
+        if (opts.showGeneratedAt !== false) {
+          const genLine = (isEn ? 'Generated: ' : 'วันที่สร้างรายงาน: ') + (opts.generatedAtText || new Date().toISOString());
+          sheetRows.push('<row r="' + rNum + '" ht="18" customHeight="1">' + xmlStrCell('A' + rNum, genLine, 2) + '</row>');
+          if (colCount > 1) merges.push('A' + rNum + ':' + lastColLetter + rNum);
+          rNum++;
+        }
+        if (rNum > 1) {
+          sheetRows.push('<row r="' + rNum + '" ht="8" customHeight="1"></row>');
+          rNum++;
+        }
+
+        const headerRowNum = rNum;
+        sheetRows.push(
+          '<row r="' + headerRowNum + '" ht="24" customHeight="1">' +
+          finalCols.map(function (c, ci) {
+            return xmlStrCell(colIndexToExcelLetter(ci) + headerRowNum, c.header, 3);
+          }).join('') + '</row>'
+        );
+        rNum++;
+
+        let totalInc = 0, totalExp = 0;
+        const list = Array.isArray(txs) ? txs : [];
+        const dataStartRow = rNum;
+        const computedWidths = finalCols.map(function (c) { return Math.max(10, c.width || 16); });
+
+        list.forEach(function (tx, idx) {
+          const isZebra = zebraRows && (idx % 2 === 1);
+          const isInc = tx.type === 'income';
+          if (isInc) totalInc += Number(tx.amount || 0);
+          else totalExp += Number(tx.amount || 0);
+          let maxLines = 1;
+          const cellsXml = finalCols.map(function (c, ci) {
+            const ref = colIndexToExcelLetter(ci) + rNum;
+            const raw = c.get(tx);
+            if (c.type === 'num') {
+              const sIdx = isInc ? (isZebra ? 8 : 6) : (isZebra ? 9 : 7);
+              return xmlNumCell(ref, isInc ? Number(raw) : -Math.abs(Number(raw)), sIdx);
+            }
+            const txt = String(raw === null || raw === undefined ? '' : raw);
+            const linesCount = txt.split(/\r?\n/).length;
+            if (linesCount > maxLines) maxLines = linesCount;
+            const longest = txt.split(/\r?\n/).reduce(function (m, ln) { return Math.max(m, ln.length); }, 0);
+            if (longest + 4 > computedWidths[ci]) computedWidths[ci] = Math.min(54, longest + 4);
+            if (c.type === 'type') {
+              return xmlStrCell(ref, txt, isInc ? (isZebra ? 12 : 10) : (isZebra ? 13 : 11));
+            }
+            return xmlStrCell(ref, txt, isZebra ? 5 : 4);
+          }).join('');
+          const ht = Math.max(19, Math.min(220, maxLines * 16 + 5));
+          sheetRows.push('<row r="' + rNum + '" ht="' + ht + '" customHeight="1">' + cellsXml + '</row>');
+          rNum++;
+        });
+        const dataEndRow = Math.max(headerRowNum, rNum - 1);
+
+        if (opts.showTotals !== false) {
+          const amtIdx = finalCols.findIndex(function (c) { return c.key === 'amount'; });
+          const numColIdx = amtIdx >= 0 ? amtIdx : (colCount - 1);
+          const lblColIdx = Math.max(0, numColIdx - 1);
+          const makeTotalRow = function (labelText, valueNum, valStyle) {
+            const rCells = [];
+            for (let ci = 0; ci < colCount; ci++) {
+              const ref = colIndexToExcelLetter(ci) + rNum;
+              if (ci === lblColIdx) rCells.push(xmlStrCell(ref, labelText, 14));
+              else if (ci === numColIdx) rCells.push(xmlNumCell(ref, valueNum, valStyle));
+              else rCells.push(xmlStrCell(ref, '', 14));
+            }
+            sheetRows.push('<row r="' + rNum + '" ht="21" customHeight="1">' + rCells.join('') + '</row>');
+            rNum++;
+          };
+          makeTotalRow(isEn ? 'Income Total' : 'รวมรายรับ', totalInc, 15);
+          makeTotalRow(isEn ? 'Expense Total' : 'รวมรายจ่าย', -Math.abs(totalExp), 16);
+          makeTotalRow(isEn ? 'Net Total' : 'ยอดสุทธิ', totalInc - totalExp, (totalInc - totalExp >= 0 ? 15 : 16));
+        }
+
+        if (opts.showFooter !== false && opts.footerText) {
+          sheetRows.push('<row r="' + rNum + '" ht="8" customHeight="1"></row>');
+          rNum++;
+          sheetRows.push('<row r="' + rNum + '" ht="20" customHeight="1">' + xmlStrCell('A' + rNum, opts.footerText, 2) + '</row>');
+          if (colCount > 1) merges.push('A' + rNum + ':' + lastColLetter + rNum);
+          rNum++;
+        }
+
+        const colsXml = '<cols>' + computedWidths.map(function (w, i) {
+          return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>';
+        }).join('') + '</cols>';
+        const mergeXml = merges.length
+          ? '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>'
+          : '';
+        const autoFilterXml = list.length > 0
+          ? '<autoFilter ref="A' + headerRowNum + ':' + lastColLetter + dataEndRow + '"/>'
+          : '';
+
+        const contentTypesXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          '</Types>';
+
+        const rootRelsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>';
+
+        const workbookXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="' + xmlEsc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets>' +
+          '</workbook>';
+
+        const workbookRelsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>';
+
+        const stylesXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>' +
+            '<fonts count="6">' +
+              '<font><sz val="11"/><name val="Tahoma"/></font>' +                                     // 0: normal
+              '<font><b/><sz val="15"/><color rgb="FF0F172A"/><name val="Tahoma"/></font>' +          // 1: title
+              '<font><sz val="10"/><color rgb="FF475569"/><name val="Tahoma"/></font>' +              // 2: muted
+              '<font><b/><sz val="11"/><color rgb="' + hdrTxArgb + '"/><name val="Tahoma"/></font>' + // 3: header
+              '<font><b/><sz val="11"/><color rgb="' + incArgb + '"/><name val="Tahoma"/></font>' +   // 4: income
+              '<font><b/><sz val="11"/><color rgb="' + expArgb + '"/><name val="Tahoma"/></font>' +   // 5: expense
+            '</fonts>' +
+            '<fills count="5">' +
+              '<fill><patternFill patternType="none"/></fill>' +                                      // 0: none
+              '<fill><patternFill patternType="gray125"/></fill>' +                                   // 1: gray125 (required)
+              '<fill><patternFill patternType="solid"><fgColor rgb="' + hdrBgArgb + '"/></patternFill></fill>' + // 2: header
+              '<fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>' +          // 3: zebra
+              '<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>' +          // 4: totals
+            '</fills>' +
+            '<borders count="2">' +
+              '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+              '<border>' +
+                '<left style="thin"><color rgb="FFCBD5E1"/></left>' +
+                '<right style="thin"><color rgb="FFCBD5E1"/></right>' +
+                '<top style="thin"><color rgb="FFCBD5E1"/></top>' +
+                '<bottom style="thin"><color rgb="FFCBD5E1"/></bottom>' +
+                '<diagonal/>' +
+              '</border>' +
+            '</borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+            '<cellXfs count="18">' +
+              '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +                                                                                          // 0
+              '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +                       // 1: title
+              '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +          // 2: muted
+              '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' + // 3: hdr
+              '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +           // 4: text
+              '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' + // 5: text zebra
+              '<xf numFmtId="164" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>' + // 6: inc num
+              '<xf numFmtId="164" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>' + // 7: exp num
+              '<xf numFmtId="164" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>' + // 8: inc num z
+              '<xf numFmtId="164" fontId="5" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>' + // 9: exp num z
+              '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>' + // 10: inc lbl
+              '<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>' + // 11: exp lbl
+              '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>' + // 12: inc lbl z
+              '<xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>' + // 13: exp lbl z
+              '<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' + // 14: totals lbl
+              '<xf numFmtId="164" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' + // 15: tot inc
+              '<xf numFmtId="164" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' + // 16: tot exp
+              '<xf numFmtId="164" fontId="1" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' + // 17: tot net
+            '</cellXfs>' +
+            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+          '</styleSheet>';
+
+        const sheetXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheetViews><sheetView tabSelected="1" workbookViewId="0">' +
+              '<pane ySplit="' + headerRowNum + '" topLeftCell="A' + dataStartRow + '" activePane="bottomLeft" state="frozen"/>' +
+            '</sheetView></sheetViews>' +
+            '<sheetFormatPr defaultRowHeight="19"/>' +
+            colsXml +
+            '<sheetData>' + sheetRows.join('') + '</sheetData>' +
+            autoFilterXml +
+            mergeXml +
+            '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>' +
+            '<pageSetup paperSize="9" orientation="' + (isLandscape ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' +
+          '</worksheet>';
+
+        return buildZipBytes([
+          { name: '[Content_Types].xml', data: contentTypesXml },
+          { name: '_rels/.rels', data: rootRelsXml },
+          { name: 'xl/workbook.xml', data: workbookXml },
+          { name: 'xl/_rels/workbook.xml.rels', data: workbookRelsXml },
+          { name: 'xl/styles.xml', data: stylesXml },
+          { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+        ]);
+      }
+
       function generateSpreadsheetML(txs, title, visibleCols, styleOpts) {
         const opts = styleOpts || {};
         const hdrBg = parseColorInput(opts.headerBg) || '#E2E8F0';
@@ -2735,7 +3350,10 @@
       function buildDriveDbPayload(appState) {
         const src = appState || {};
         const srcSettings = src.settings || {};
-        const safeSettings = Object.assign({}, srcSettings, { geminiApiKey: '', googleMapsApiKey: '', customFontDataUrl: '' });
+        const safeExpOpts = (srcSettings.exportOptions && typeof srcSettings.exportOptions === 'object')
+          ? Object.assign({}, srcSettings.exportOptions, { logoDataUrl: '' })
+          : srcSettings.exportOptions;
+        const safeSettings = Object.assign({}, srcSettings, { geminiApiKey: '', googleMapsApiKey: '', customFontDataUrl: '', exportOptions: safeExpOpts });
         if (srcSettings.shortcuts && typeof srcSettings.shortcuts === 'object') {
           safeSettings.shortcuts = Object.assign({}, srcSettings.shortcuts);
         }
@@ -3776,12 +4394,19 @@
         const s = src.settings || {};
         // Sync ALL appearance, fonts (size + family), clocks, date formats, Google OAuth Client ID, and Google Maps API Key.
         // Exclude only heavy binary font data URLs and short-lived OAuth tokens.
+        const rawExpOpts = (s.exportOptions && typeof s.exportOptions === 'object') ? s.exportOptions : null;
+        const cloudExpOpts = rawExpOpts
+          ? Object.assign({}, rawExpOpts, {
+              logoDataUrl: (typeof rawExpOpts.logoDataUrl === 'string' && rawExpOpts.logoDataUrl.length <= 45000) ? rawExpOpts.logoDataUrl : ''
+            })
+          : undefined;
         const cloudSettings = stripUndefinedDeep(Object.assign({}, s, {
           fontSizeScale: clampFontScale(s.fontSizeScale),
           googleMapsApiKey: typeof s.googleMapsApiKey === 'string' ? s.googleMapsApiKey.trim() : '',
           googleClientId: typeof s.googleClientId === 'string' ? s.googleClientId.trim() : '',
           customFontDataUrl: '',
-          geminiApiKey: ''
+          geminiApiKey: '',
+          exportOptions: cloudExpOpts
         }));
         const cloudCats = resolveCategories(src.categories, fallbackCategories);
         const cloudUsers = (Array.isArray(src.users) ? src.users : []).slice(0, 100).map(function (u) {
@@ -4233,11 +4858,12 @@
         offsets[2] = cursor;
         pushStr('2 0 obj\n<< /Type /Pages /Kids [' + pageObjNums.map(function (num) { return num + ' 0 R'; }).join(' ') + '] /Count ' + n + ' >>\nendobj\n');
 
-        // A4 points: 595.28 x 841.89
-        const pageW = 595.28;
-        const pageH = 841.89;
+        // A4 points: portrait 595.28 x 841.89, landscape 841.89 x 595.28
         for (let i = 0; i < n; i++) {
           const pg = pageList[i];
+          const isLand = Number(pg.widthPx) > Number(pg.heightPx);
+          const pageW = isLand ? 841.89 : 595.28;
+          const pageH = isLand ? 595.28 : 841.89;
           const pNum = 3 + i * 3;
           const imgNum = 4 + i * 3;
           const cntNum = 5 + i * 3;
@@ -4326,7 +4952,7 @@
           'try{const pw=document.getElementById("pw").value;const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);' +
           'const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(ENV.salt),iterations:ENV.iterations,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);' +
           'const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(ENV.iv)},key,b64(ENV.ciphertext));' +
-          'const data=JSON.parse(new TextDecoder().decode(pt));const content=data.content||"";const blob=new Blob([content],{type:MIME});' +
+          'const data=JSON.parse(new TextDecoder().decode(pt));const payload=data.isBase64?b64(data.content||""):(data.content||"");const blob=new Blob([payload],{type:MIME});' +
           'const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=FNAME;document.body.appendChild(a);a.click();a.remove();' +
           'setTimeout(()=>URL.revokeObjectURL(u),1500);ok.style.display="block";ok.textContent=' + JSON.stringify(isEn ? 'Unlocked! File download started.' : 'ปลดล็อกสำเร็จ! กำลังดาวน์โหลดไฟล์ให้แล้ว') + ';}' +
           'catch(x){err.textContent=' + JSON.stringify(isEn ? 'Incorrect password. Please try again.' : 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง') + ';}};<\/script></body></html>';
@@ -4377,6 +5003,11 @@
         getAntPages: getAntPages,
         generateCsv: generateCsv,
         generateSpreadsheetML: generateSpreadsheetML,
+        crc32Bytes: crc32Bytes,
+        buildZipBytes: buildZipBytes,
+        bytesToBase64: bytesToBase64,
+        sanitizeSheetName: sanitizeSheetName,
+        generateXlsxBytes: generateXlsxBytes,
         validateGoogleClientId: validateGoogleClientId,
         getAttachmentMonthFolder: getAttachmentMonthFolder,
         buildDriveDbPayload: buildDriveDbPayload,
@@ -4814,6 +5445,59 @@
           expLockPdfCreating: 'กำลังสร้างไฟล์ PDF เข้ารหัส...',
           expLockPdfDone: 'ดาวน์โหลดไฟล์ PDF ที่มีรหัสผ่านเรียบร้อยแล้ว',
           expLockVaultDone: 'ดาวน์โหลดไฟล์เข้ารหัสเรียบร้อยแล้ว',
+          expBuilderSourceTitle: 'แหล่งข้อมูลและตัวกรองรายงาน (แยกอิสระจากแท็บ 1)',
+          expUseIndependent: 'กำหนดเองในหน้านี้ (ค่าเริ่มต้น)',
+          expPullTab1Btn: 'ดึงตัวกรองจากแท็บ 1',
+          expResetFilterBtn: 'ล้างตัวกรอง',
+          expFilterType: 'ประเภท',
+          expFilterCat: 'หมวดหมู่',
+          expFilterSearch: 'ค้นหารายการ / รายละเอียด / สถานที่',
+          expSortBy: 'เรียงลำดับตาม',
+          expPickToggle: 'เลือกเฉพาะรายการที่ต้องการ',
+          expPickShow: 'แสดงตารางเลือกทีละรายการ',
+          expPickHide: 'ซ่อนตารางเลือก',
+          expPickSelectAll: 'เลือกทั้งหมดในตัวกรอง',
+          expPickClearAll: 'ล้างที่เลือกทั้งหมด',
+          expPickSelected: 'เลือกไว้ {sel} จาก {tot} รายการ',
+          expCustomTitleLbl: 'หัวข้อรายงาน (เว้นว่างใช้ชื่อแอป)',
+          expCustomSubtitleLbl: 'คำอธิบายย่อย / หมายเหตุใต้หัวข้อ',
+          expCustomFooterLbl: 'ข้อความท้ายรายงาน / ช่องลงชื่อ',
+          expLogoLbl: 'โลโก้รายงาน (PNG / JPG / WebP)',
+          expLogoUpload: 'อัปโหลดโลโก้',
+          expLogoRemove: 'ลบโลโก้',
+          expOrientationLbl: 'การวางกระดาษ (A4)',
+          expPortrait: 'แนวตั้ง (Portrait)',
+          expLandscape: 'แนวนอน (Landscape)',
+          expDensityLbl: 'ความหนาแน่นตาราง',
+          expDensityCompact: 'กระชับ',
+          expDensityNormal: 'ปกติ',
+          expDensityComfortable: 'โปร่งสบาย',
+          expFontScaleLbl: 'ขนาดตัวอักษรในรายงาน',
+          expShowLogo: 'แสดงโลโก้',
+          expShowKpis: 'แสดงการ์ดสรุปยอด (รายรับ / รายจ่าย / สุทธิ)',
+          expShowPageNumbers: 'แสดงเลขหน้า',
+          expShowSubItems: 'แสดงรายละเอียดรายการย่อย',
+          expShowCoords: 'แสดงพิกัด Lat / Lng',
+          expShowFooter: 'แสดงส่วนท้ายรายงาน / ช่องลงชื่อ',
+          expZebraRows: 'สลับสีแถวให้อ่านง่าย',
+          expPreviewModalTitle: 'ตัวอย่างรายงานก่อนพิมพ์ / บันทึก PDF',
+          expPreviewAllRows: 'แสดงครบทั้ง {n} รายการ',
+          expBtnPrintNow: 'พิมพ์ / บันทึก PDF',
+          expBtnDownloadPdf: 'ดาวน์โหลดไฟล์ PDF',
+          expGeneratingPdf: 'กำลังสร้างไฟล์ PDF...',
+          expPdfDownloaded: 'ดาวน์โหลดไฟล์ PDF เรียบร้อยแล้ว',
+          expXlsxDownloaded: 'ส่งออกไฟล์ Excel (.xlsx) เรียบร้อยแล้ว',
+          expNoItemsWarn: 'ไม่มีรายการที่ตรงเงื่อนไขสำหรับส่งออกหรือพิมพ์',
+          expSigLabel: 'ผู้จัดทำรายงาน / ลายมือชื่อ',
+          expFilterAllTypes: 'ทุกประเภท',
+          expFilterAllCats: 'ทุกหมวดหมู่',
+          expPresetAll: 'ทั้งหมด',
+          expPresetToday: 'วันนี้',
+          expPreset7d: '7 วัน',
+          expPreset30d: '30 วัน',
+          expPresetMonth: 'เดือนนี้',
+          expPresetYear: 'ปีนี้',
+          expIncludeTab1Notice: 'กำลังใช้ตัวกรองจากแท็บ 1 (กด "กำหนดเองในหน้านี้" เพื่อปรับแยกอิสระ)',
           expHistTitle: 'ประวัติการส่งออกข้อมูล',
           expHistSearchPlaceholder: 'ค้นหาชื่อไฟล์, รูปแบบ, ผู้ส่งออก, ชื่อรายการในประวัติ...',
           expHistEmpty: 'ยังไม่มีประวัติการส่งออกข้อมูล',
@@ -5174,6 +5858,59 @@
           expLockPdfCreating: 'Generating encrypted PDF...',
           expLockPdfDone: 'Encrypted PDF downloaded',
           expLockVaultDone: 'Password-protected file downloaded',
+          expBuilderSourceTitle: 'Report Source & Independent Filters',
+          expUseIndependent: 'Custom in this tab (Default)',
+          expPullTab1Btn: 'Pull filter from Tab 1',
+          expResetFilterBtn: 'Reset Filters',
+          expFilterType: 'Type',
+          expFilterCat: 'Category',
+          expFilterSearch: 'Search title / details / place',
+          expSortBy: 'Sort by',
+          expPickToggle: 'Manually pick specific entries',
+          expPickShow: 'Show entry picker',
+          expPickHide: 'Hide entry picker',
+          expPickSelectAll: 'Select all matching',
+          expPickClearAll: 'Clear selection',
+          expPickSelected: 'Selected {sel} of {tot} entries',
+          expCustomTitleLbl: 'Report Title (blank = app name)',
+          expCustomSubtitleLbl: 'Subtitle / Note',
+          expCustomFooterLbl: 'Footer / Signature line',
+          expLogoLbl: 'Report Logo (PNG / JPG / WebP)',
+          expLogoUpload: 'Upload logo',
+          expLogoRemove: 'Remove logo',
+          expOrientationLbl: 'Paper Orientation (A4)',
+          expPortrait: 'Portrait',
+          expLandscape: 'Landscape',
+          expDensityLbl: 'Table Density',
+          expDensityCompact: 'Compact',
+          expDensityNormal: 'Normal',
+          expDensityComfortable: 'Comfortable',
+          expFontScaleLbl: 'Report Font Size',
+          expShowLogo: 'Show logo',
+          expShowKpis: 'Show KPI summary cards',
+          expShowPageNumbers: 'Show page numbers',
+          expShowSubItems: 'Show sub-item lines',
+          expShowCoords: 'Show Lat / Lng coordinates',
+          expShowFooter: 'Show footer / signature line',
+          expZebraRows: 'Alternating row shading',
+          expPreviewModalTitle: 'Print / PDF Full Preview',
+          expPreviewAllRows: 'Showing all {n} entries',
+          expBtnPrintNow: 'Print / Save PDF',
+          expBtnDownloadPdf: 'Download PDF',
+          expGeneratingPdf: 'Generating PDF...',
+          expPdfDownloaded: 'PDF downloaded',
+          expXlsxDownloaded: 'Excel (.xlsx) exported',
+          expNoItemsWarn: 'No matching entries to export or print',
+          expSigLabel: 'Prepared by / Signature',
+          expFilterAllTypes: 'All types',
+          expFilterAllCats: 'All categories',
+          expPresetAll: 'All',
+          expPresetToday: 'Today',
+          expPreset7d: '7 days',
+          expPreset30d: '30 days',
+          expPresetMonth: 'This month',
+          expPresetYear: 'This year',
+          expIncludeTab1Notice: 'Using Tab 1 filter snapshot (switch to "Custom in this tab" to customize independently)',
           expHistTitle: 'Export History',
           expHistSearchPlaceholder: 'Search filename, format, user, exported item...',
           expHistEmpty: 'No export history yet',
@@ -5366,7 +6103,26 @@
         dateFormats: {},
         timeFormat: '24h',
         colorizeWeekdays: true,
-        exportOptions: { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true },
+        exportOptions: {
+          showTitle: true,
+          showSubtitle: true,
+          showTotals: true,
+          showGeneratedAt: true,
+          showLogo: true,
+          showKpis: true,
+          showPageNumbers: true,
+          showSubItems: true,
+          showCoords: true,
+          showFooter: true,
+          zebraRows: true,
+          customTitle: '',
+          customSubtitle: '',
+          customFooter: '',
+          logoDataUrl: '',
+          orientation: 'portrait',
+          density: 'normal',
+          fontScale: 'md'
+        },
         googleClientId: '',
         driveAutoSync: true,
         drivePersistMode: 'disconnect_manual',
@@ -5607,9 +6363,27 @@
       let anFilter = { preset: 'all', start: '', end: '', multiRanges: [], timeStart: '', timeEnd: '', itemQuery: '' };
       let anGroupBy = 'category';
       let anPage = { page: 1, pageSize: 10 };
+      let anEntriesPage = { page: 1, pageSize: 10 };
 
       let searchState = { query: '', scope: 'all', page: 1, pageSize: 10 };
-      let exportState = { source: 'filtered', page: 1, pageSize: 10, histPage: 1, histPageSize: 10, histQuery: '', lockEnabled: false, lockPassword: '', showLockPass: false };
+      let exportState = {
+        source: 'all',
+        filter: { preset: 'all', start: '', end: '', timeStart: '', timeEnd: '', type: 'all', category: 'all', itemQuery: '' },
+        sortKey: 'date',
+        sortDir: 'desc',
+        pickMode: false,
+        selectedIds: new Set(),
+        showPicker: false,
+        previewZoom: 100,
+        page: 1,
+        pageSize: 10,
+        histPage: 1,
+        histPageSize: 10,
+        histQuery: '',
+        lockEnabled: false,
+        lockPassword: '',
+        showLockPass: false
+      };
       let favModalState = { tab: 'active', query: '', page: 1, pageSize: 10, delPage: 1, delPageSize: 10, editingId: null, showForm: false };
       let auditState = { query: '', page: 1, pageSize: 10 };
       let userPage = { page: 1, pageSize: 10 };
@@ -5955,6 +6729,8 @@
       function closeModal() {
         if (modalCleanupFn) { const fn = modalCleanupFn; modalCleanupFn = null; try { fn(); } catch (_) {} }
         document.getElementById('modalRoot').classList.add('hidden');
+        const box = document.getElementById('modalBox');
+        if (box) box.classList.remove('full-preview');
         document.getElementById('modalBody').innerHTML = '';
         document.getElementById('modalFoot').innerHTML = '';
         confirmCallback = null;
@@ -6420,8 +7196,10 @@
       function renderActiveTab() {
         const printMeta = document.getElementById('printMetaLine');
         if (printMeta) {
+          const u = currentUser();
+          const uLabel = u ? (u.displayName || u.username || '') : '';
           printMeta.textContent = C.formatDateTime(new Date(), state.settings.lang, state.settings.timezone) +
-            ' · ' + (currentUser() ? currentUser().displayName : '');
+            (uLabel ? (' · ' + uLabel) : '');
         }
         if (activeTab === 'transactions') renderTransactionsTab();
         else if (activeTab === 'analytics') renderAnalyticsTab();
@@ -9052,9 +9830,11 @@
         const anCols = getVisibleCols('analytics');
         const hasAnCol = function (k) { return anCols.indexOf(k) !== -1; };
         const anQuery = (anFilter.itemQuery || '').trim();
-        const anEntryRows = filtered.length === 0
+        const anEntInfo = C.paginate(filtered, anEntriesPage.page, anEntriesPage.pageSize);
+        anEntriesPage.page = anEntInfo.page;
+        const anEntryRows = anEntInfo.slice.length === 0
           ? '<tr><td colspan="' + anCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
-          : filtered.slice(0, 50).map(function (tx) {
+          : anEntInfo.slice.map(function (tx) {
               const cells = [];
               if (hasAnCol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'analytics') + '<div class="meta-line">' + C.escapeHtml(tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '--:--') + '</div></td>');
               if (hasAnCol('type')) cells.push('<td>' + renderTypeBadge(tx.type) + '</td>');
@@ -9106,12 +9886,14 @@
               (hasAnCol('location') ? '<th>' + C.escapeHtml(t('colLoc')) + '</th>' : '') +
               (hasAnCol('amount') ? '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' : '') +
             '</tr></thead><tbody>' + anEntryRows + '</tbody></table></div>' +
+            renderPager('anEnt', anEntInfo) +
           '</div>';
 
         bindColPicker(sec, 'analytics', renderAnalyticsTab);
         bindJumpCoords(sec);
         bindFilterBar('an', anFilter, function (keepFocus) {
           anPage.page = 1;
+          anEntriesPage.page = 1;
           renderAnalyticsTab();
           if (keepFocus) {
             const el = document.getElementById('anItemQuery');
@@ -9125,7 +9907,12 @@
           if (upd.page !== undefined) anPage.page = upd.page;
           if (upd.pageSize !== undefined) anPage.pageSize = upd.pageSize;
           renderAnalyticsTab();
-        });
+        }, 'an');
+        bindPager(sec, function (upd) {
+          if (upd.page !== undefined) anEntriesPage.page = upd.page;
+          if (upd.pageSize !== undefined) anEntriesPage.pageSize = upd.pageSize;
+          renderAnalyticsTab();
+        }, 'anEnt');
       }
 
       // TAB 3: AI & OCR SEARCH
@@ -9261,29 +10048,123 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       }
 
-      function buildActiveExportFilterSummary() {
-        if (exportState.source === 'all') return t('useAll');
-        const parts = [t('useFiltered')];
-        if (txFilter.preset && txFilter.preset !== 'all') parts.push('ช่วง: ' + txFilter.preset);
-        if (txFilter.start || txFilter.end) parts.push((txFilter.start || '...') + ' → ' + (txFilter.end || '...'));
-        if (txFilter.timeStart || txFilter.timeEnd) parts.push('เวลา: ' + (txFilter.timeStart || '--:--') + '-' + (txFilter.timeEnd || '--:--'));
-        if (txFilter.itemQuery) parts.push('ค้นหา: "' + txFilter.itemQuery + '"');
-        if (Array.isArray(txFilter.multiRanges) && txFilter.multiRanges.length) parts.push('Multi-range: ' + txFilter.multiRanges.length);
+      function getNormalizedExportOptions() {
+        const raw = (state.settings && state.settings.exportOptions && typeof state.settings.exportOptions === 'object') ? state.settings.exportOptions : {};
+        return Object.assign({
+          showTitle: true,
+          showSubtitle: true,
+          showTotals: true,
+          showGeneratedAt: true,
+          showLogo: true,
+          showKpis: true,
+          showPageNumbers: true,
+          showSubItems: true,
+          showCoords: true,
+          showFooter: true,
+          zebraRows: true,
+          customTitle: '',
+          customSubtitle: '',
+          customFooter: '',
+          logoDataUrl: '',
+          orientation: 'portrait',
+          density: 'normal',
+          fontScale: 'md'
+        }, raw);
+      }
+
+      function computeExportDataset() {
+        const weekStart = state.settings.weekStart || 'sunday';
+        let baseList;
+        if (exportState.source === 'filtered') {
+          baseList = C.filterTransactions(state.transactions, Object.assign({}, txFilter, { weekStart: weekStart }));
+        } else {
+          const ef = exportState.filter || {};
+          baseList = C.filterTransactions(state.transactions, {
+            preset: ef.preset || 'all',
+            start: ef.start || '',
+            end: ef.end || '',
+            timeStart: ef.timeStart || '',
+            timeEnd: ef.timeEnd || '',
+            itemQuery: ef.itemQuery || '',
+            weekStart: weekStart
+          });
+          if (ef.type && ef.type !== 'all') {
+            baseList = baseList.filter(function (tx) { return tx.type === ef.type; });
+          }
+          if (ef.category && ef.category !== 'all') {
+            baseList = baseList.filter(function (tx) { return tx.category === ef.category; });
+          }
+        }
+        const candidateSorted = C.sortTransactions(baseList, exportState.sortKey || 'date', exportState.sortDir || 'desc');
+        if (exportState.pickMode) {
+          const picked = candidateSorted.filter(function (tx) { return exportState.selectedIds.has(tx.id); });
+          return { candidates: candidateSorted, selected: picked };
+        }
+        return { candidates: candidateSorted, selected: candidateSorted };
+      }
+
+      function buildActiveExportFilterSummary(candidateCount, selectedCount) {
+        const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
+        const parts = [];
+        if (exportState.source === 'filtered') {
+          parts.push(isEn ? 'Tab 1 filter' : 'ดึงตัวกรองจากแท็บ 1');
+          if (txFilter.preset && txFilter.preset !== 'all') parts.push((isEn ? 'Range: ' : 'ช่วง: ') + txFilter.preset);
+          if (txFilter.start || txFilter.end) parts.push((txFilter.start || '...') + ' → ' + (txFilter.end || '...'));
+          if (txFilter.timeStart || txFilter.timeEnd) parts.push((isEn ? 'Time: ' : 'เวลา: ') + (txFilter.timeStart || '--:--') + '-' + (txFilter.timeEnd || '--:--'));
+          if (txFilter.itemQuery) parts.push((isEn ? 'Search: ' : 'ค้นหา: ') + '"' + txFilter.itemQuery + '"');
+        } else {
+          const ef = exportState.filter || {};
+          const filtersOn = [];
+          if (ef.preset && ef.preset !== 'all') filtersOn.push(ef.preset);
+          if (ef.start || ef.end) filtersOn.push((ef.start || '...') + ' → ' + (ef.end || '...'));
+          if (ef.timeStart || ef.timeEnd) filtersOn.push((isEn ? 'Time ' : 'เวลา ') + (ef.timeStart || '--:--') + '-' + (ef.timeEnd || '--:--'));
+          if (ef.type && ef.type !== 'all') filtersOn.push(ef.type === 'income' ? t('income') : t('expense'));
+          if (ef.category && ef.category !== 'all') filtersOn.push(ef.category);
+          if (ef.itemQuery) filtersOn.push('"' + ef.itemQuery + '"');
+          parts.push(filtersOn.length ? filtersOn.join(' · ') : (isEn ? 'All entries' : 'รายการทั้งหมด'));
+        }
+        if (exportState.pickMode && typeof selectedCount === 'number' && typeof candidateCount === 'number') {
+          parts.push(isEn ? ('Selected ' + selectedCount + '/' + candidateCount) : ('เลือกเอง ' + selectedCount + '/' + candidateCount + ' รายการ'));
+        }
         return parts.join(' · ');
+      }
+
+      function resolveExportHeaderTexts(expOpts, items, candidateCount) {
+        const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
+        const u = currentUser();
+        const actorName = u ? (u.displayName || u.username || '') : '';
+        const title = (expOpts.customTitle && String(expOpts.customTitle).trim()) || state.settings.appName || 'FinTrack Cloud';
+        const filterSum = buildActiveExportFilterSummary(candidateCount, items.length);
+        const subtitle = (expOpts.customSubtitle && String(expOpts.customSubtitle).trim())
+          ? String(expOpts.customSubtitle).trim()
+          : (filterSum + ' · ' + items.length + ' ' + t('totalItems'));
+        const genText = C.formatDateTimeWithPattern(
+          new Date().toISOString(),
+          getTabDatePattern('export'),
+          state.settings.timeFormat,
+          lang,
+          state.settings.timezone || 'Asia/Bangkok'
+        ) + (actorName ? (' · ' + actorName) : '');
+        const footer = (expOpts.customFooter && String(expOpts.customFooter).trim()) || '';
+        const logoDataUrl = (expOpts.showLogo !== false && expOpts.logoDataUrl) ? expOpts.logoDataUrl : '';
+        return { title: title, subtitle: subtitle, genText: genText, footer: footer, logoDataUrl: logoDataUrl, filterSummary: filterSum, actorName: actorName, isEn: isEn };
       }
 
       function recordExportHistory(format, fileName, items, cols, expOpts, isProtected, byteSize) {
         if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
         const user = currentUser();
-        const actorLabel = user ? (user.displayName + ' (' + user.username + ')') : 'system';
+        const actorLabel = user ? ((user.displayName || user.username) + ' (' + user.username + ')') : 'system';
+        const safeOpts = Object.assign({}, expOpts, { logoDataUrl: '' });
         const rec = C.buildExportHistoryRecord({
           format: format,
           fileName: fileName,
-          source: exportState.source,
+          source: exportState.pickMode ? 'manual' : exportState.source,
           protected: isProtected,
-          filterSummary: buildActiveExportFilterSummary(),
+          filterSummary: buildActiveExportFilterSummary(items.length, items.length),
           columns: cols,
-          exportOptions: expOpts,
+          exportOptions: safeOpts,
           items: items,
           exportedBy: actorLabel,
           byteSize: byteSize
@@ -9292,6 +10173,46 @@
         if (state.exportHistory.length > 200) state.exportHistory.length = 200;
         if (typeof cloudSyncExportHistory === 'function') cloudSyncExportHistory(rec);
         return rec;
+      }
+
+      function loadImageOptional(dataUrl) {
+        return new Promise(function (resolve) {
+          if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.indexOf('data:image/') !== 0) { resolve(null); return; }
+          const img = new Image();
+          img.onload = function () { resolve(img); };
+          img.onerror = function () { resolve(null); };
+          img.src = dataUrl;
+        });
+      }
+
+      function resizeLogoDataUrl(file, callback) {
+        if (!file) { callback(''); return; }
+        const reader = new FileReader();
+        reader.onerror = function () { callback(''); };
+        reader.onload = function (ev) {
+          const rawUrl = String(ev.target.result || '');
+          const img = new Image();
+          img.onerror = function () { callback(''); };
+          img.onload = function () {
+            const maxW = 320, maxH = 140;
+            let w = img.naturalWidth || img.width || 160;
+            let h = img.naturalHeight || img.height || 80;
+            const scale = Math.min(1, maxW / w, maxH / h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            const cx = cv.getContext('2d');
+            cx.drawImage(img, 0, 0, w, h);
+            try {
+              callback(cv.toDataURL('image/png'));
+            } catch (_) {
+              callback(rawUrl.length <= 45000 ? rawUrl : '');
+            }
+          };
+          img.src = rawUrl;
+        };
+        reader.readAsDataURL(file);
       }
 
       function canvasWrapText(ctx, text, maxWidth) {
@@ -9325,21 +10246,34 @@
         return out;
       }
 
-      function renderReportToEncryptedPdf(items, eCols, expOpts, password) {
+      function renderReportToEncryptedPdf(items, eCols, expOpts, password, logoImg) {
         const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
         const ccExp = getCustomColors();
         const headerBg = ccExp.exportHeaderBg || '#0f172a';
         const headerTx = ccExp.exportHeaderText || '#ffffff';
         const incColor = '#0f766e';
         const expColor = '#be123c';
         const fontFam = (getComputedStyle(document.body).fontFamily || '"IBM Plex Sans Thai", "Inter", sans-serif');
-        const W = 1240, H = 1754;
-        const padX = 56, padY = 56;
+        const isLand = expOpts.orientation === 'landscape';
+        const W = isLand ? 1754 : 1240;
+        const H = isLand ? 1240 : 1754;
+        const padX = isLand ? 54 : 52;
+        const padY = isLand ? 48 : 52;
         const contentW = W - padX * 2;
+        const fBoost = expOpts.fontScale === 'sm' ? -2 : (expOpts.fontScale === 'lg' ? 2 : 0);
+        const densPad = expOpts.density === 'compact' ? 8 : (expOpts.density === 'comfortable' ? 20 : 13);
+        const bodyFontSz = Math.max(12, 15 + fBoost);
+        const lineH = bodyFontSz + 7;
+        const showSubItems = expOpts.showSubItems !== false;
+        const showCoords = expOpts.showCoords !== false;
+        const zebraRows = expOpts.zebraRows !== false;
+        const hdrInfo = resolveExportHeaderTexts(expOpts, items, items.length);
+
         const colMeta = {
-          date: { label: t('colDate'), ratio: 0.14, align: 'left' },
-          title: { label: t('colTitleOnly'), ratio: 0.21, align: 'left' },
-          details: { label: t('colDetails'), ratio: 0.17, align: 'left' },
+          date: { label: t('colDate'), ratio: 0.13, align: 'left' },
+          title: { label: t('colTitleOnly'), ratio: 0.22, align: 'left' },
+          details: { label: t('colDetails'), ratio: 0.15, align: 'left' },
           category: { label: t('colCategory'), ratio: 0.12, align: 'left' },
           type: { label: t('colType'), ratio: 0.08, align: 'center' },
           location: { label: t('colLoc'), ratio: 0.13, align: 'left' },
@@ -9352,6 +10286,7 @@
         const colWidths = activeCols.map(function (k) { return Math.floor((colMeta[k].ratio / totalRatio) * contentW); });
 
         const pages = [];
+        const rawCanvases = [];
         let canvas = null, ctx = null, y = 0;
 
         const drawHeader = function (pageIdx) {
@@ -9362,37 +10297,83 @@
           ctx.fillRect(0, 0, W, H);
           y = padY;
           if (pageIdx === 0) {
+            let textStartX = padX;
+            let logoBottom = y;
+            if (expOpts.showLogo !== false && logoImg) {
+              const maxLH = 76, maxLW = 180;
+              const ls = Math.min(1, maxLW / (logoImg.naturalWidth || logoImg.width || 100), maxLH / (logoImg.naturalHeight || logoImg.height || 60));
+              const lw = Math.max(16, Math.round((logoImg.naturalWidth || logoImg.width || 100) * ls));
+              const lh = Math.max(16, Math.round((logoImg.naturalHeight || logoImg.height || 60) * ls));
+              try {
+                ctx.drawImage(logoImg, padX, y, lw, lh);
+                textStartX = padX + lw + 18;
+                logoBottom = y + lh;
+              } catch (_) {}
+            }
+            let textY = y;
             if (expOpts.showTitle !== false) {
               ctx.fillStyle = '#0f172a';
               ctx.font = '700 32px ' + fontFam;
-              ctx.fillText(String(state.settings.appName || 'FinTrack Cloud'), padX, y + 30);
-              y += 42;
+              ctx.fillText(hdrInfo.title, textStartX, textY + 30);
+              textY += 40;
             }
-            if (expOpts.showSubtitle !== false) {
+            if (expOpts.showSubtitle !== false && hdrInfo.subtitle) {
               ctx.fillStyle = '#475569';
-              ctx.font = '400 18px ' + fontFam;
-              ctx.fillText(buildActiveExportFilterSummary() + ' · ' + items.length + ' ' + t('totalItems'), padX, y + 18);
-              y += 28;
+              ctx.font = '400 17px ' + fontFam;
+              ctx.fillText(hdrInfo.subtitle, textStartX, textY + 18);
+              textY += 26;
             }
             if (expOpts.showGeneratedAt !== false) {
               ctx.fillStyle = '#64748b';
-              ctx.font = '400 15px ' + fontFam;
-              ctx.fillText(C.formatDateTimeWithPattern(new Date().toISOString(), getTabDatePattern('export'), state.settings.timeFormat, lang, state.settings.timezone || 'Asia/Bangkok'), padX, y + 16);
-              y += 28;
+              ctx.font = '400 14px ' + fontFam;
+              ctx.fillText(hdrInfo.genText, textStartX, textY + 15);
+              textY += 24;
             }
-            y += 10;
+            y = Math.max(logoBottom, textY) + 10;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(padX, y); ctx.lineTo(padX + contentW, y); ctx.stroke();
+            y += 14;
+
+            if (expOpts.showKpis !== false) {
+              const kpi = C.computeKpis(items);
+              const cards = [
+                { lbl: t('income'), val: '+' + C.formatMoney(kpi.income, lang) + ' ' + t('thb'), col: incColor },
+                { lbl: t('expense'), val: '-' + C.formatMoney(kpi.expense, lang) + ' ' + t('thb'), col: expColor },
+                { lbl: t('net'), val: (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + ' ' + t('thb'), col: kpi.net >= 0 ? '#1d4ed8' : expColor },
+                { lbl: isEn ? 'Entries' : 'จำนวนรายการ', val: String(kpi.count) + ' ' + t('totalItems'), col: '#0f172a' }
+              ];
+              const gap = 12;
+              const cw = (contentW - gap * 3) / 4;
+              const ch = 68;
+              cards.forEach(function (cd, ci) {
+                const cx = padX + ci * (cw + gap);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(cx, y, cw, ch);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(cx, y, cw, ch);
+                ctx.fillStyle = '#475569';
+                ctx.font = '600 14px ' + fontFam;
+                ctx.fillText(cd.lbl, cx + 14, y + 24);
+                ctx.fillStyle = cd.col;
+                ctx.font = '700 20px ' + fontFam;
+                ctx.fillText(cd.val, cx + 14, y + 52);
+              });
+              y += ch + 14;
+            }
           }
           // Table Header
-          const hdrH = 42;
+          const hdrH = 40;
           ctx.fillStyle = headerBg;
           ctx.fillRect(padX, y, contentW, hdrH);
           ctx.fillStyle = headerTx;
-          ctx.font = '600 16px ' + fontFam;
+          ctx.font = '700 ' + Math.max(13, 15 + fBoost) + 'px ' + fontFam;
           let x = padX;
           activeCols.forEach(function (k, idx) {
             const w = colWidths[idx];
             ctx.textAlign = colMeta[k].align === 'right' ? 'right' : (colMeta[k].align === 'center' ? 'center' : 'left');
-            const tx = colMeta[k].align === 'right' ? (x + w - 10) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 10));
+            const tx = colMeta[k].align === 'right' ? (x + w - 9) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 9));
             ctx.fillText(colMeta[k].label, tx, y + 26);
             x += w;
           });
@@ -9400,58 +10381,54 @@
           y += hdrH;
         };
 
-        const finishPage = function () {
+        const stashPage = function () {
           if (!canvas) return;
-          ctx.fillStyle = '#64748b';
-          ctx.font = '400 14px ' + fontFam;
-          ctx.textAlign = 'right';
-          ctx.fillText('Page ' + (pages.length + 1), W - padX, H - 28);
-          ctx.textAlign = 'left';
-          pages.push({ jpegBytes: dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.90)), widthPx: W, heightPx: H });
+          rawCanvases.push(canvas);
         };
 
         drawHeader(0);
-        const lineH = 22;
         items.forEach(function (tx, rowIdx) {
-          ctx.font = '400 15px ' + fontFam;
+          ctx.font = '400 ' + bodyFontSz + 'px ' + fontFam;
           const cellLines = activeCols.map(function (k, idx) {
-            const w = colWidths[idx] - 20;
+            const w = colWidths[idx] - 18;
             let val = '';
-            if (k === 'date') val = C.formatDateWithPattern(tx.date, getTabDatePattern('export'), lang) + (tx.time ? (' ' + C.formatTimeWithMode(tx.time, state.settings.timeFormat)) : '');
-            else if (k === 'title') val = C.formatTxTitlePlain(tx, lang, C.normalizeSubItemSymbol(state.settings.subItemSymbol));
-            else if (k === 'details') val = tx.details || '—';
+            if (k === 'date') val = C.formatDateWithPattern(tx.date, getTabDatePattern('export'), lang) + (tx.time ? ('\n' + C.formatTimeWithMode(tx.time, state.settings.timeFormat)) : '');
+            else if (k === 'title') {
+              if (!showSubItems) val = C.splitTxTitleLines(tx, lang).mainTitle || tx.title || '';
+              else val = C.formatTxTitlePlain(tx, lang, C.normalizeSubItemSymbol(state.settings.subItemSymbol));
+            } else if (k === 'details') val = tx.details || '—';
             else if (k === 'category') val = tx.category || '';
             else if (k === 'type') val = tx.type === 'income' ? t('income') : t('expense');
             else if (k === 'location') {
               const loc = tx.location || {};
-              val = [loc.place || '', (loc.lat != null && loc.lng != null ? (loc.lat + ', ' + loc.lng) : '')].filter(Boolean).join(' ');
+              val = [loc.place || '', (showCoords && loc.lat != null && loc.lng != null ? (loc.lat + ', ' + loc.lng) : '')].filter(Boolean).join('\n');
               if (!val) val = '—';
             } else if (k === 'attachments') val = (tx.attachments || []).map(function (a) { return a.name; }).join(', ') || '—';
             else if (k === 'amount') val = (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang);
             return canvasWrapText(ctx, val, Math.max(40, w));
           });
           const maxLines = Math.max(1, Math.max.apply(null, cellLines.map(function (l) { return l.length; })));
-          const rowH = Math.max(36, maxLines * lineH + 14);
-          if (y + rowH > H - 72) {
-            finishPage();
-            drawHeader(pages.length);
+          const rowH = Math.max(30, maxLines * lineH + densPad);
+          if (y + rowH > H - 84) {
+            stashPage();
+            drawHeader(rawCanvases.length);
           }
-          ctx.fillStyle = rowIdx % 2 === 1 ? '#f8fafc' : '#ffffff';
+          ctx.fillStyle = (zebraRows && rowIdx % 2 === 1) ? '#f8fafc' : '#ffffff';
           ctx.fillRect(padX, y, contentW, rowH);
-          ctx.strokeStyle = '#e2e8f0';
+          ctx.strokeStyle = '#cbd5e1';
           ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(padX, y + rowH); ctx.lineTo(padX + contentW, y + rowH); ctx.stroke();
+          ctx.strokeRect(padX, y, contentW, rowH);
 
           let x = padX;
           activeCols.forEach(function (k, idx) {
             const w = colWidths[idx];
             const lines = cellLines[idx];
             ctx.fillStyle = k === 'amount' ? (tx.type === 'income' ? incColor : expColor) : '#0f172a';
-            ctx.font = (k === 'amount' ? '600 ' : '400 ') + '15px ' + fontFam;
+            ctx.font = (k === 'amount' ? '700 ' : '400 ') + bodyFontSz + 'px ' + fontFam;
             ctx.textAlign = colMeta[k].align === 'right' ? 'right' : (colMeta[k].align === 'center' ? 'center' : 'left');
-            const txX = colMeta[k].align === 'right' ? (x + w - 10) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 10));
+            const txX = colMeta[k].align === 'right' ? (x + w - 9) : (colMeta[k].align === 'center' ? (x + w / 2) : (x + 9));
             lines.forEach(function (ln, li) {
-              ctx.fillText(ln, txX, y + 23 + li * lineH);
+              ctx.fillText(ln, txX, y + Math.round(densPad / 2) + bodyFontSz + 2 + li * lineH);
             });
             x += w;
           });
@@ -9460,14 +10437,14 @@
         });
 
         if (expOpts.showTotals !== false) {
-          if (y + 54 > H - 64) { finishPage(); drawHeader(pages.length); }
+          if (y + 58 > H - 80) { stashPage(); drawHeader(rawCanvases.length); }
           const kpi = C.computeKpis(items);
-          ctx.fillStyle = '#f1f5f9';
+          ctx.fillStyle = '#e2e8f0';
           ctx.fillRect(padX, y, contentW, 46);
-          ctx.strokeStyle = '#94a3b8';
+          ctx.strokeStyle = '#64748b';
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(padX, y); ctx.lineTo(padX + contentW, y); ctx.stroke();
-          ctx.font = '700 17px ' + fontFam;
+          ctx.strokeRect(padX, y, contentW, 46);
+          ctx.font = '700 ' + Math.max(14, 16 + fBoost) + 'px ' + fontFam;
           ctx.fillStyle = '#0f172a';
           ctx.textAlign = 'right';
           const totLine = t('income') + ': +' + C.formatMoney(kpi.income, lang) + '   |   ' +
@@ -9475,9 +10452,268 @@
             t('net') + ': ' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + ' ' + t('thb');
           ctx.fillText(totLine, padX + contentW - 12, y + 29);
           ctx.textAlign = 'left';
+          y += 56;
         }
-        finishPage();
+
+        if (expOpts.showFooter !== false && hdrInfo.footer) {
+          if (y + 42 > H - 60) { stashPage(); drawHeader(rawCanvases.length); }
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padX, y + 10); ctx.lineTo(padX + contentW, y + 10); ctx.stroke();
+          ctx.fillStyle = '#475569';
+          ctx.font = '400 14px ' + fontFam;
+          ctx.fillText(hdrInfo.footer, padX, y + 32);
+        }
+
+        stashPage();
+        const totalPages = rawCanvases.length;
+        rawCanvases.forEach(function (cv, pi) {
+          const cx = cv.getContext('2d');
+          if (expOpts.showPageNumbers !== false) {
+            cx.fillStyle = '#64748b';
+            cx.font = '400 14px ' + fontFam;
+            cx.textAlign = 'right';
+            cx.fillText((isEn ? 'Page ' : 'หน้า ') + (pi + 1) + ' / ' + totalPages, W - padX, H - 24);
+            cx.textAlign = 'left';
+          }
+          if (expOpts.showFooter !== false && hdrInfo.footer) {
+            cx.fillStyle = '#94a3b8';
+            cx.font = '400 12px ' + fontFam;
+            cx.fillText(hdrInfo.footer.slice(0, 70), padX, H - 24);
+          }
+          pages.push({ jpegBytes: dataUrlToBytes(cv.toDataURL('image/jpeg', 0.90)), widthPx: W, heightPx: H });
+        });
         return C.buildPdfFromJpegPages(pages, password);
+      }
+
+      function buildPrintReportHtml(items, eCols, expOpts, candidateCount) {
+        const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
+        const hasECol = function (k) { return eCols.indexOf(k) !== -1; };
+        const showSubItems = expOpts.showSubItems !== false;
+        const showCoords = expOpts.showCoords !== false;
+        const zebraRows = expOpts.zebraRows !== false;
+        const hdrInfo = resolveExportHeaderTexts(expOpts, items, candidateCount);
+        const kpi = C.computeKpis(items);
+        const isLand = expOpts.orientation === 'landscape';
+        const cls = 'print-sheet' +
+          (isLand ? ' landscape' : '') +
+          ' density-' + (expOpts.density || 'normal') +
+          ' fscale-' + (expOpts.fontScale || 'md');
+
+        const headerHtml = (expOpts.showTitle !== false || expOpts.showSubtitle !== false || expOpts.showGeneratedAt !== false || hdrInfo.logoDataUrl)
+          ? '<div class="print-sheet-header">' +
+              '<div class="print-sheet-brand">' +
+                (hdrInfo.logoDataUrl ? '<img class="print-sheet-logo" src="' + C.escapeHtml(hdrInfo.logoDataUrl) + '" alt="Logo" />' : '') +
+                '<div>' +
+                  (expOpts.showTitle !== false ? '<h1 class="print-sheet-title">' + C.escapeHtml(hdrInfo.title) + '</h1>' : '') +
+                  (expOpts.showSubtitle !== false && hdrInfo.subtitle ? '<p class="print-sheet-sub">' + C.escapeHtml(hdrInfo.subtitle) + '</p>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="print-sheet-meta">' +
+                (expOpts.showGeneratedAt !== false ? '<div>' + C.escapeHtml(hdrInfo.genText) + '</div>' : '') +
+                '<div><strong>' + items.length + ' ' + C.escapeHtml(t('totalItems')) + '</strong> · A4 ' + (isLand ? (isEn ? 'Landscape' : 'แนวนอน') : (isEn ? 'Portrait' : 'แนวตั้ง')) + '</div>' +
+              '</div>' +
+            '</div>'
+          : '';
+
+        const kpiHtml = expOpts.showKpis !== false
+          ? '<div class="print-kpi-grid">' +
+              '<div class="print-kpi-card"><div class="pk-label">' + C.escapeHtml(t('income')) + '</div><div class="pk-val inc">+' + C.formatMoney(kpi.income, lang) + ' ' + C.escapeHtml(t('thb')) + '</div></div>' +
+              '<div class="print-kpi-card"><div class="pk-label">' + C.escapeHtml(t('expense')) + '</div><div class="pk-val exp">-' + C.formatMoney(kpi.expense, lang) + ' ' + C.escapeHtml(t('thb')) + '</div></div>' +
+              '<div class="print-kpi-card"><div class="pk-label">' + C.escapeHtml(t('net')) + '</div><div class="pk-val ' + (kpi.net >= 0 ? 'net-pos' : 'net-neg') + '">' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + ' ' + C.escapeHtml(t('thb')) + '</div></div>' +
+              '<div class="print-kpi-card"><div class="pk-label">' + C.escapeHtml(isEn ? 'Entries' : 'จำนวนรายการ') + '</div><div class="pk-val">' + kpi.count + ' ' + C.escapeHtml(t('totalItems')) + '</div></div>' +
+            '</div>'
+          : '';
+
+        const ths = [];
+        if (hasECol('date')) ths.push('<th>' + C.escapeHtml(t('colDate')) + '</th>');
+        if (hasECol('title')) ths.push('<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>');
+        if (hasECol('details')) ths.push('<th>' + C.escapeHtml(t('colDetails')) + '</th>');
+        if (hasECol('category')) ths.push('<th>' + C.escapeHtml(t('colCategory')) + '</th>');
+        if (hasECol('type')) ths.push('<th class="ctr">' + C.escapeHtml(t('colType')) + '</th>');
+        if (hasECol('location')) ths.push('<th>' + C.escapeHtml(t('colLoc')) + '</th>');
+        if (hasECol('attachments')) ths.push('<th>' + C.escapeHtml(t('attachments')) + '</th>');
+        if (hasECol('amount')) ths.push('<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>');
+
+        const sym = C.normalizeSubItemSymbol(state.settings.subItemSymbol);
+        const bodyRows = items.length === 0
+          ? '<tr><td colspan="' + Math.max(1, ths.length) + '" style="text-align:center;padding:24px;color:#64748b;">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          : items.map(function (tx, idx) {
+              const cells = [];
+              if (hasECol('date')) {
+                const dTxt = C.formatDateWithPattern(tx.date, getTabDatePattern('export'), lang);
+                const tm = tx.time ? C.formatTimeWithMode(tx.time, state.settings.timeFormat) : '';
+                cells.push('<td style="white-space:nowrap;"><div>' + C.escapeHtml(dTxt) + '</div>' + (tm ? '<div class="print-muted">' + C.escapeHtml(tm) + '</div>' : '') + '</td>');
+              }
+              if (hasECol('title')) {
+                const sp = C.splitTxTitleLines(tx, lang);
+                let titleHtml = '<strong>' + C.escapeHtml(sp.mainTitle || tx.title || '') + '</strong>';
+                if (showSubItems && sp.subLines.length) {
+                  titleHtml += sp.subLines.map(function (ln) {
+                    return '<div class="print-sub-line">' + C.escapeHtml(sym + ' ' + ln) + '</div>';
+                  }).join('');
+                }
+                cells.push('<td>' + titleHtml + '</td>');
+              }
+              if (hasECol('details')) cells.push('<td>' + C.escapeHtml(tx.details || '—') + '</td>');
+              if (hasECol('category')) cells.push('<td>' + C.escapeHtml(tx.category || '—') + '</td>');
+              if (hasECol('type')) cells.push('<td class="ctr"><span class="print-type-tag ' + (tx.type === 'income' ? 'inc' : 'exp') + '">' + C.escapeHtml(tx.type === 'income' ? t('income') : t('expense')) + '</span></td>');
+              if (hasECol('location')) {
+                const loc = tx.location || {};
+                let lHtml = loc.place ? ('<div>' + C.escapeHtml(loc.place) + '</div>') : '';
+                if (showCoords && loc.lat != null && loc.lng != null) {
+                  lHtml += '<div class="print-muted">' + C.escapeHtml(loc.lat + ', ' + loc.lng) + '</div>';
+                }
+                cells.push('<td>' + (lHtml || '—') + '</td>');
+              }
+              if (hasECol('attachments')) cells.push('<td>' + C.escapeHtml((tx.attachments || []).map(function (a) { return a.name; }).join(', ') || '—') + '</td>');
+              if (hasECol('amount')) cells.push('<td class="num ' + (tx.type === 'income' ? 'inc' : 'exp') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>');
+              return '<tr class="' + (zebraRows && idx % 2 === 1 ? 'zebra' : '') + '">' + cells.join('') + '</tr>';
+            }).join('');
+
+        const footHtml = expOpts.showTotals !== false && ths.length > 0
+          ? '<tfoot><tr><td colspan="' + Math.max(1, ths.length - 1) + '" style="text-align:right;">' +
+              C.escapeHtml(t('income')) + ': <span style="color:#0f766e;">+' + C.formatMoney(kpi.income, lang) + '</span> &nbsp;|&nbsp; ' +
+              C.escapeHtml(t('expense')) + ': <span style="color:#be123c;">-' + C.formatMoney(kpi.expense, lang) + '</span> &nbsp;|&nbsp; ' +
+              C.escapeHtml(t('net')) + ':' +
+            '</td><td class="num" style="color:' + (kpi.net >= 0 ? '#0f766e' : '#be123c') + ';">' + (kpi.net >= 0 ? '+' : '') + C.formatMoney(kpi.net, lang) + '</td></tr></tfoot>'
+          : '';
+
+        const sheetFooter = expOpts.showFooter !== false
+          ? '<div class="print-sheet-footer">' +
+              '<div>' + C.escapeHtml(hdrInfo.footer || (isEn ? 'Generated by ' + (state.settings.appName || 'FinTrack Cloud') : 'จัดทำโดยระบบ ' + (state.settings.appName || 'FinTrack Cloud'))) +
+                (expOpts.showPageNumbers !== false ? '<div class="print-muted" style="margin-top:3px;">' + C.escapeHtml(isEn ? 'All entries included (' + items.length + ' rows)' : 'รวมรายการทั้งหมด ' + items.length + ' รายการ') + '</div>' : '') +
+              '</div>' +
+              '<div class="print-sig-line">' + C.escapeHtml(t('expSigLabel')) + '</div>' +
+            '</div>'
+          : '';
+
+        return '<div class="' + cls + '">' +
+          headerHtml +
+          kpiHtml +
+          '<table class="print-table"><thead><tr>' + ths.join('') + '</tr></thead><tbody>' + bodyRows + '</tbody>' + footHtml + '</table>' +
+          sheetFooter +
+        '</div>';
+      }
+
+      function triggerNativePrintReport(items, eCols, expOpts, candidateCount) {
+        const printRoot = document.getElementById('printRoot');
+        if (!printRoot) { window.print(); return; }
+        let dynStyle = document.getElementById('dynamicPrintPageStyle');
+        if (!dynStyle) {
+          dynStyle = document.createElement('style');
+          dynStyle.id = 'dynamicPrintPageStyle';
+          document.head.appendChild(dynStyle);
+        }
+        const orient = expOpts.orientation === 'landscape' ? 'landscape' : 'portrait';
+        dynStyle.textContent = '@page { size: A4 ' + orient + '; margin: 11mm; }';
+        printRoot.innerHTML = buildPrintReportHtml(items, eCols, expOpts, candidateCount);
+        document.body.classList.add('printing-report');
+
+        const cleanup = function () {
+          document.body.classList.remove('printing-report');
+          printRoot.innerHTML = '';
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+        recordExportHistory('PDF', 'fintrack-print-' + todayISO() + '.pdf', items, eCols, expOpts, false, 0);
+        pushAudit('EXPORT_PDF_PRINT', null, { count: items.length, orientation: orient });
+        persist();
+        setTimeout(function () {
+          try { window.print(); } finally {
+            setTimeout(cleanup, 1500);
+          }
+        }, 60);
+      }
+
+      function openPrintPreviewModal(items, eCols, expOpts, candidateCount) {
+        const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
+        let zoom = exportState.previewZoom || 100;
+        const renderPreviewContent = function () {
+          const curOpts = getNormalizedExportOptions();
+          const sheetHtml = buildPrintReportHtml(items, eCols, curOpts, candidateCount);
+          return '<div class="print-preview-toolbar">' +
+            '<div class="row" style="gap:8px;align-items:center;">' +
+              '<strong>' + C.escapeHtml(t('expPreviewAllRows').replace('{n}', String(items.length))) + '</strong>' +
+              '<span style="opacity:.7;">|</span>' +
+              '<button type="button" class="btn btn-xs' + (curOpts.orientation === 'portrait' ? ' btn-primary' : '') + '" data-pv-ori="portrait">' + C.escapeHtml(t('expPortrait')) + '</button>' +
+              '<button type="button" class="btn btn-xs' + (curOpts.orientation === 'landscape' ? ' btn-primary' : '') + '" data-pv-ori="landscape">' + C.escapeHtml(t('expLandscape')) + '</button>' +
+            '</div>' +
+            '<div class="row" style="gap:6px;align-items:center;">' +
+              '<button type="button" class="btn btn-xs' + (zoom === 75 ? ' btn-primary' : '') + '" data-pv-zoom="75">75%</button>' +
+              '<button type="button" class="btn btn-xs' + (zoom === 100 ? ' btn-primary' : '') + '" data-pv-zoom="100">100%</button>' +
+              '<button type="button" class="btn btn-xs' + (zoom === 125 ? ' btn-primary' : '') + '" data-pv-zoom="125">125%</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="print-preview-stage">' +
+            '<div style="zoom:' + (zoom / 100) + ';">' + sheetHtml + '</div>' +
+          '</div>';
+        };
+        const footHtml =
+          '<button type="button" class="btn" id="pvCloseBtn">' + C.escapeHtml(t('close')) + '</button>' +
+          '<button type="button" class="btn" id="pvDownloadPdfBtn">⬇ ' + C.escapeHtml(t('expBtnDownloadPdf')) + '</button>' +
+          '<button type="button" class="btn btn-primary" id="pvPrintNowBtn">🖨 ' + C.escapeHtml(t('expBtnPrintNow')) + '</button>';
+
+        openModal(t('expPreviewModalTitle'), renderPreviewContent(), footHtml, true);
+        const box = document.getElementById('modalBox');
+        if (box) box.classList.add('full-preview');
+
+        const bindToolbar = function () {
+          const body = document.getElementById('modalBody');
+          if (!body) return;
+          body.querySelectorAll('[data-pv-zoom]').forEach(function (b) {
+            b.onclick = function () {
+              zoom = Number(b.getAttribute('data-pv-zoom')) || 100;
+              exportState.previewZoom = zoom;
+              body.innerHTML = renderPreviewContent();
+              bindToolbar();
+            };
+          });
+          body.querySelectorAll('[data-pv-ori]').forEach(function (b) {
+            b.onclick = function () {
+              if (!state.settings.exportOptions) state.settings.exportOptions = getNormalizedExportOptions();
+              state.settings.exportOptions.orientation = b.getAttribute('data-pv-ori');
+              persist();
+              body.innerHTML = renderPreviewContent();
+              bindToolbar();
+              if (activeTab === 'export') renderExportTab();
+            };
+          });
+        };
+        bindToolbar();
+
+        document.getElementById('pvCloseBtn').onclick = closeModal;
+        document.getElementById('pvPrintNowBtn').onclick = function () {
+          const curOpts = getNormalizedExportOptions();
+          closeModal();
+          triggerNativePrintReport(items, eCols, curOpts, candidateCount);
+        };
+        document.getElementById('pvDownloadPdfBtn').onclick = async function () {
+          const curOpts = getNormalizedExportOptions();
+          toast(t('expGeneratingPdf'), 'info');
+          const logoImg = curOpts.showLogo !== false ? await loadImageOptional(curOpts.logoDataUrl) : null;
+          setTimeout(function () {
+            try {
+              const pdfBytes = renderReportToEncryptedPdf(items, eCols, curOpts, '', logoImg);
+              const fname = 'fintrack-report-' + todayISO() + '.pdf';
+              const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url; a.download = fname;
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+              recordExportHistory('PDF', fname, items, eCols, curOpts, false, pdfBytes.length);
+              pushAudit('EXPORT_PDF', null, { count: items.length, file: fname, bytes: pdfBytes.length });
+              persist();
+              if (activeTab === 'export') renderExportTab();
+              toast(t('expPdfDownloaded') + ' (' + items.length + ' ' + (isEn ? 'rows' : 'รายการ') + ')', 'success');
+            } catch (err) {
+              toast('PDF error: ' + err.message, 'error');
+            }
+          }, 30);
+        };
       }
 
       function openExportHistoryDetailModal(rec) {
@@ -9509,7 +10745,8 @@
                 rec.exportOptions.showTitle ? t('expShowTitle') : '',
                 rec.exportOptions.showSubtitle ? t('expShowSubtitle') : '',
                 rec.exportOptions.showTotals ? t('expShowTotals') : '',
-                rec.exportOptions.showGeneratedAt ? t('expShowGeneratedAt') : ''
+                rec.exportOptions.showGeneratedAt ? t('expShowGeneratedAt') : '',
+                rec.exportOptions.orientation === 'landscape' ? t('expLandscape') : ''
               ].filter(Boolean).join(', ')
             : '—';
           return '<div class="exp-hist-meta-grid">' +
@@ -9526,7 +10763,7 @@
           (rec.truncated ? '<div class="meta-line" style="color:var(--warn);margin-bottom:8px;">' + C.escapeHtml(t('expHistTruncated')) + '</div>' : '') +
           '<div class="between" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;"><strong>' + C.escapeHtml(t('expHistItemsHeading')) + ' (' + filtered.length + '/' + rec.itemCount + ')</strong>' +
             '<input id="expDetSearch" class="input" type="search" style="width:280px;max-width:100%;" placeholder="' + C.escapeHtml(t('favSearchPlaceholder')) + '" value="' + C.escapeHtml(detailQuery) + '" /></div>' +
-          '<div class="table-wrap" style="max-height:360px;overflow:auto;"><table><thead><tr>' +
+          '<div class="table-wrap"><table><thead><tr>' +
             '<th>' + C.escapeHtml(t('colDate')) + '</th>' +
             '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' +
             '<th>' + C.escapeHtml(t('colCategory')) + '</th>' +
@@ -9554,12 +10791,15 @@
 
       function renderExportTab() {
         const sec = document.getElementById('tab-export');
-        const lang = state.settings.lang;
+        const lang = state.settings.lang || 'th';
+        const isEn = lang === 'en';
         if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
-        const dataset = exportState.source === 'all'
-          ? state.transactions.filter(function (x) { return !x.deleted; })
-          : C.filterTransactions(state.transactions, Object.assign({}, txFilter, { weekStart: state.settings.weekStart || 'sunday' }));
-        const sorted = C.sortTransactions(dataset, txSort.key, txSort.dir);
+        const expOpts = getNormalizedExportOptions();
+        const ds = computeExportDataset();
+        const candidates = ds.candidates;
+        const sorted = ds.selected;
+        const ef = exportState.filter;
+
         const pInfo = C.paginate(sorted, exportState.page, exportState.pageSize);
         exportState.page = pInfo.page;
         const jsonSafe = sorted.map(function (tx) {
@@ -9568,13 +10808,23 @@
         const jsonStr = JSON.stringify(jsonSafe, null, 2);
         const eCols = getVisibleCols('export');
         const hasECol = function (k) { return eCols.indexOf(k) !== -1; };
-
-        const expOpts = state.settings.exportOptions || { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
         const expKpi = C.computeKpis(sorted);
+        const hdrInfo = resolveExportHeaderTexts(expOpts, sorted, candidates.length);
+
+        // Categories dropdown list
+        const allCats = Array.from(new Set(
+          (CATEGORIES.income || []).concat(CATEGORIES.expense || []).concat(
+            state.transactions.filter(function (x) { return x && !x.deleted && x.category; }).map(function (x) { return x.category; })
+          )
+        ));
+
         const rows = pInfo.slice.length === 0
-          ? '<tr><td colspan="' + eCols.length + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+          ? '<tr><td colspan="' + (eCols.length + (exportState.showPicker ? 1 : 0)) + '" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
           : pInfo.slice.map(function (tx) {
               const cells = [];
+              if (exportState.showPicker) {
+                cells.push('<td style="width:36px;text-align:center;"><input type="checkbox" data-epick-id="' + C.escapeHtml(tx.id) + '"' + (exportState.selectedIds.has(tx.id) ? ' checked' : '') + ' /></td>');
+              }
               if (hasECol('date')) cells.push('<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'export') + (tx.time ? ' <span class="meta-line">' + C.escapeHtml(C.formatTimeWithMode(tx.time, state.settings.timeFormat)) + '</span>' : '') + '</td>');
               if (hasECol('title')) cells.push('<td>' + renderTxTitleCellHtml(tx, lang, '') + '</td>');
               if (hasECol('details')) cells.push('<td class="details-cell">' + C.escapeHtml(tx.details || '—') + '</td>');
@@ -9586,13 +10836,46 @@
               return '<tr>' + cells.join('') + '</tr>';
             }).join('');
 
-        const expHdrMeta =
-          (expOpts.showTitle ? '<h4 style="margin:0 0 2px;color:var(--heading-color, var(--text));font-size:15px;">' + C.escapeHtml(state.settings.appName) + '</h4>' : '') +
-          (expOpts.showSubtitle ? '<div class="meta-line">' + C.escapeHtml(exportState.source === 'all' ? t('useAll') : t('useFiltered')) + ' · ' + sorted.length + ' ' + C.escapeHtml(t('totalItems')) + '</div>' : '') +
-          (expOpts.showGeneratedAt ? '<div class="meta-line">' + renderFormattedDateTimeHtml(new Date().toISOString(), 'export') + '</div>' : '');
+        // Candidate picker rows when showPicker is enabled
+        let pickerHtml = '';
+        if (exportState.showPicker) {
+          const candRows = candidates.length === 0
+            ? '<tr><td colspan="5" class="empty-state">' + C.escapeHtml(t('noData')) + '</td></tr>'
+            : candidates.map(function (tx) {
+                const chk = exportState.selectedIds.has(tx.id);
+                const sp = C.splitTxTitleLines(tx, lang);
+                return '<tr>' +
+                  '<td style="width:36px;text-align:center;"><input type="checkbox" data-cand-id="' + C.escapeHtml(tx.id) + '"' + (chk ? ' checked' : '') + ' /></td>' +
+                  '<td class="tabular" style="white-space:nowrap;">' + renderFormattedDateHtml(tx.date, 'export') + '</td>' +
+                  '<td><strong>' + C.escapeHtml(sp.mainTitle || tx.title || '') + '</strong>' + (sp.subLines.length ? '<div class="meta-line">' + C.escapeHtml(sp.subLines.join(' · ')) + '</div>' : '') + '</td>' +
+                  '<td>' + C.escapeHtml(tx.category || '—') + '</td>' +
+                  '<td class="num tabular ' + (tx.type === 'income' ? 'amt-income' : 'amt-expense') + '">' + (tx.type === 'income' ? '+' : '-') + C.formatMoney(tx.amount, lang) + '</td>' +
+                '</tr>';
+              }).join('');
+          pickerHtml = '<div class="exp-pick-table-wrap">' +
+            '<div class="exp-pick-summary" style="margin-bottom:8px;">' +
+              '<strong>' + C.escapeHtml(t('expPickSelected').replace('{sel}', String(exportState.selectedIds.size)).replace('{tot}', String(candidates.length))) + '</strong>' +
+              '<button type="button" class="btn btn-xs" id="btnExpPickAll">' + C.escapeHtml(t('expPickSelectAll')) + '</button>' +
+              '<button type="button" class="btn btn-xs" id="btnExpPickClear">' + C.escapeHtml(t('expPickClearAll')) + '</button>' +
+            '</div>' +
+            '<div class="table-wrap"><table><thead><tr>' +
+              '<th style="width:36px;text-align:center;">✓</th>' +
+              '<th>' + C.escapeHtml(t('colDate')) + '</th>' +
+              '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' +
+              '<th>' + C.escapeHtml(t('colCategory')) + '</th>' +
+              '<th class="num">' + C.escapeHtml(t('colAmount')) + '</th>' +
+            '</tr></thead><tbody>' + candRows + '</tbody></table></div>' +
+          '</div>';
+        }
 
-        const expTotalRow = expOpts.showTotals
-          ? '<tfoot><tr><td colspan="' + Math.max(1, eCols.length - 1) + '" style="font-weight:700;text-align:right;border-top:2px solid var(--export-accent, var(--border-strong));">' +
+        const expHdrMeta =
+          (expOpts.showTitle !== false ? '<h4 style="margin:0 0 2px;color:var(--heading-color, var(--text));font-size:15px;">' + C.escapeHtml(hdrInfo.title) + '</h4>' : '') +
+          (expOpts.showSubtitle !== false ? '<div class="meta-line">' + C.escapeHtml(hdrInfo.subtitle) + '</div>' : '') +
+          (expOpts.showGeneratedAt !== false ? '<div class="meta-line">' + C.escapeHtml(hdrInfo.genText) + '</div>' : '');
+
+        const colSpanTotal = eCols.length + (exportState.showPicker ? 1 : 0);
+        const expTotalRow = expOpts.showTotals !== false
+          ? '<tfoot><tr><td colspan="' + Math.max(1, colSpanTotal - 1) + '" style="font-weight:700;text-align:right;border-top:2px solid var(--export-accent, var(--border-strong));">' +
               C.escapeHtml(t('income')) + ': <span class="amt-income">+' + C.formatMoney(expKpi.income, lang) + '</span> · ' +
               C.escapeHtml(t('expense')) + ': <span class="amt-expense">-' + C.formatMoney(expKpi.expense, lang) + '</span> · ' +
               C.escapeHtml(t('net')) + ': ' +
@@ -9631,46 +10914,137 @@
               '</tr>';
             }).join('');
 
+        const presetBtns = [
+          ['all', t('expPresetAll')],
+          ['today', t('expPresetToday')],
+          ['7d', t('expPreset7d')],
+          ['30d', t('expPreset30d')],
+          ['this_month', t('expPresetMonth')],
+          ['this_year', t('expPresetYear')]
+        ].map(function (p) {
+          return '<button type="button" class="btn btn-xs' + (ef.preset === p[0] ? ' btn-primary' : '') + '" data-ef-preset="' + p[0] + '">' + C.escapeHtml(p[1]) + '</button>';
+        }).join('');
+
         sec.innerHTML =
           '<div class="panel no-print">' +
             '<div class="panel-head">' +
               '<h3 class="panel-title">' + C.escapeHtml(I18N[lang].tabs.export) + '</h3>' +
-              '<div class="segmented">' +
-                '<button type="button" class="seg-btn' + (exportState.source === 'filtered' ? ' active' : '') + '" data-esrc="filtered">' + C.escapeHtml(t('useFiltered')) + '</button>' +
-                '<button type="button" class="seg-btn' + (exportState.source === 'all' ? ' active' : '') + '" data-esrc="all">' + C.escapeHtml(t('useAll')) + '</button>' +
+              '<div class="row" style="gap:6px;flex-wrap:wrap;">' +
+                '<div class="segmented">' +
+                  '<button type="button" class="seg-btn' + (exportState.source === 'all' ? ' active' : '') + '" data-esrc="all">' + C.escapeHtml(t('expUseIndependent')) + '</button>' +
+                  '<button type="button" class="seg-btn' + (exportState.source === 'filtered' ? ' active' : '') + '" data-esrc="filtered">' + C.escapeHtml(t('expPullTab1Btn')) + '</button>' +
+                '</div>' +
               '</div>' +
             '</div>' +
-            '<div class="row">' +
+
+            '<div class="row" style="gap:8px;flex-wrap:wrap;">' +
               '<button type="button" class="btn btn-primary" id="btnPrintPdf">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('printPdf')) : t('printPdf')) + '</button>' +
               '<button type="button" class="btn" id="btnExpXlsx">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportXlsx')) : t('exportXlsx')) + '</button>' +
               '<button type="button" class="btn" id="btnExpCsv">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportCsv')) : t('exportCsv')) + '</button>' +
               '<button type="button" class="btn" id="btnExpJson">' + C.escapeHtml(exportState.lockEnabled ? ('🔒 ' + t('exportJson')) : t('exportJson')) + '</button>' +
               '<button type="button" class="btn" id="btnCopyJson">' + C.escapeHtml(t('copyJson')) + '</button>' +
             '</div>' +
-            '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">' +
-              '<div class="label" style="margin-bottom:8px;">' + C.escapeHtml(t('exportOptionsTitle')) + '</div>' +
-              '<div class="form-grid">' +
-                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label></div>' +
-                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label></div>' +
-                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label></div>' +
-                '<div class="col-6"><label class="row" style="gap:8px;cursor:pointer;"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label></div>' +
+
+            '<div class="exp-builder-section">' +
+              '<div class="exp-builder-title">' +
+                '<span>' + C.escapeHtml(t('expBuilderSourceTitle')) + '</span>' +
+                (exportState.source === 'all' ? '<button type="button" class="btn btn-xs" id="btnEfReset">' + C.escapeHtml(t('expResetFilterBtn')) + '</button>' : '') +
+              '</div>' +
+              (exportState.source === 'filtered'
+                ? '<div class="meta-line" style="margin-bottom:8px;">' + C.escapeHtml(t('expIncludeTab1Notice')) + ' — <strong>' + C.escapeHtml(hdrInfo.filterSummary) + '</strong></div>'
+                : '<div class="exp-preset-row">' + presetBtns + '</div>' +
+                  '<div class="exp-filter-grid">' +
+                    '<div><label class="label">' + C.escapeHtml(isEn ? 'Start Date' : 'ตั้งแต่วันที่') + '</label><input type="date" class="input" id="efStart" value="' + C.escapeHtml(ef.start || '') + '" /></div>' +
+                    '<div><label class="label">' + C.escapeHtml(isEn ? 'End Date' : 'ถึงวันที่') + '</label><input type="date" class="input" id="efEnd" value="' + C.escapeHtml(ef.end || '') + '" /></div>' +
+                    '<div><label class="label">' + C.escapeHtml(isEn ? 'Time From' : 'เวลาเริ่ม') + '</label><input type="time" class="input" id="efTimeStart" value="' + C.escapeHtml(ef.timeStart || '') + '" /></div>' +
+                    '<div><label class="label">' + C.escapeHtml(isEn ? 'Time To' : 'เวลาสิ้นสุด') + '</label><input type="time" class="input" id="efTimeEnd" value="' + C.escapeHtml(ef.timeEnd || '') + '" /></div>' +
+                    '<div><label class="label">' + C.escapeHtml(t('expFilterType')) + '</label><select class="select" id="efType">' +
+                      '<option value="all"' + (ef.type === 'all' ? ' selected' : '') + '>' + C.escapeHtml(t('expFilterAllTypes')) + '</option>' +
+                      '<option value="income"' + (ef.type === 'income' ? ' selected' : '') + '>' + C.escapeHtml(t('income')) + '</option>' +
+                      '<option value="expense"' + (ef.type === 'expense' ? ' selected' : '') + '>' + C.escapeHtml(t('expense')) + '</option>' +
+                    '</select></div>' +
+                    '<div><label class="label">' + C.escapeHtml(t('expFilterCat')) + '</label><select class="select" id="efCategory">' +
+                      '<option value="all"' + (ef.category === 'all' ? ' selected' : '') + '>' + C.escapeHtml(t('expFilterAllCats')) + '</option>' +
+                      allCats.map(function (cat) { return '<option value="' + C.escapeHtml(cat) + '"' + (ef.category === cat ? ' selected' : '') + '>' + C.escapeHtml(cat) + '</option>'; }).join('') +
+                    '</select></div>' +
+                    '<div><label class="label">' + C.escapeHtml(t('expSortBy')) + '</label><select class="select" id="efSort">' +
+                      '<option value="date:desc"' + (exportState.sortKey === 'date' && exportState.sortDir === 'desc' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Date (Newest)' : 'วันที่ (ใหม่ → เก่า)') + '</option>' +
+                      '<option value="date:asc"' + (exportState.sortKey === 'date' && exportState.sortDir === 'asc' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Date (Oldest)' : 'วันที่ (เก่า → ใหม่)') + '</option>' +
+                      '<option value="amount:desc"' + (exportState.sortKey === 'amount' && exportState.sortDir === 'desc' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Amount (High → Low)' : 'จำนวนเงิน (มาก → น้อย)') + '</option>' +
+                      '<option value="amount:asc"' + (exportState.sortKey === 'amount' && exportState.sortDir === 'asc' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Amount (Low → High)' : 'จำนวนเงิน (น้อย → มาก)') + '</option>' +
+                      '<option value="title:asc"' + (exportState.sortKey === 'title' && exportState.sortDir === 'asc' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Title (A → Z)' : 'ชื่อรายการ (ก → ฮ)') + '</option>' +
+                    '</select></div>' +
+                    '<div style="grid-column: span 1;"><label class="label">' + C.escapeHtml(t('expFilterSearch')) + '</label><input type="search" class="input" id="efQuery" placeholder="' + C.escapeHtml(t('expFilterSearch')) + '..." value="' + C.escapeHtml(ef.itemQuery || '') + '" /></div>' +
+                  '</div>'
+              ) +
+              '<div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap;align-items:center;">' +
+                '<label class="exp-chk-item"><input type="checkbox" id="chkExpPickMode"' + (exportState.pickMode ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expPickToggle')) + '</label>' +
+                '<button type="button" class="btn btn-xs" id="btnToggleExpPicker">' + C.escapeHtml(exportState.showPicker ? t('expPickHide') : t('expPickShow')) + ' (' + candidates.length + ')</button>' +
+                (exportState.pickMode ? '<span class="exp-hist-badge fmt">' + C.escapeHtml(t('expPickSelected').replace('{sel}', String(sorted.length)).replace('{tot}', String(candidates.length))) + '</span>' : '') +
+              '</div>' +
+              pickerHtml +
+            '</div>' +
+
+            '<div class="exp-builder-section">' +
+              '<div class="exp-builder-title"><span>' + C.escapeHtml(t('exportOptionsTitle')) + '</span></div>' +
+              '<div class="form-grid" style="margin-bottom:10px;">' +
+                '<div class="col-6"><label class="label">' + C.escapeHtml(t('expCustomTitleLbl')) + '</label><input type="text" class="input" data-exp-txt="customTitle" placeholder="' + C.escapeHtml(state.settings.appName || 'FinTrack Cloud') + '" value="' + C.escapeHtml(expOpts.customTitle || '') + '" /></div>' +
+                '<div class="col-6"><label class="label">' + C.escapeHtml(t('expCustomSubtitleLbl')) + '</label><input type="text" class="input" data-exp-txt="customSubtitle" placeholder="' + C.escapeHtml(hdrInfo.filterSummary) + '" value="' + C.escapeHtml(expOpts.customSubtitle || '') + '" /></div>' +
+                '<div class="col-6"><label class="label">' + C.escapeHtml(t('expCustomFooterLbl')) + '</label><input type="text" class="input" data-exp-txt="customFooter" placeholder="' + C.escapeHtml(isEn ? 'e.g. Prepared by Accounting / Note...' : 'เช่น จัดทำโดยฝ่ายบัญชี / หมายเหตุเพิ่มเติม...') + '" value="' + C.escapeHtml(expOpts.customFooter || '') + '" /></div>' +
+                '<div class="col-6"><label class="label">' + C.escapeHtml(t('expLogoLbl')) + '</label>' +
+                  '<div class="exp-logo-box">' +
+                    (expOpts.logoDataUrl ? '<img src="' + C.escapeHtml(expOpts.logoDataUrl) + '" class="exp-logo-preview" alt="Logo" />' : '<span class="meta-line">' + C.escapeHtml(isEn ? 'No logo selected' : 'ยังไม่ได้เลือกโลโก้') + '</span>') +
+                    '<label class="btn btn-xs" style="cursor:pointer;">' + C.escapeHtml(t('expLogoUpload')) + '<input type="file" id="expLogoInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none;" /></label>' +
+                    (expOpts.logoDataUrl ? '<button type="button" class="btn btn-xs btn-danger" id="btnRemoveExpLogo">' + C.escapeHtml(t('expLogoRemove')) + '</button>' : '') +
+                  '</div>' +
+                '</div>' +
+                '<div class="col-4"><label class="label">' + C.escapeHtml(t('expOrientationLbl')) + '</label><select class="select" data-exp-sel="orientation">' +
+                  '<option value="portrait"' + (expOpts.orientation !== 'landscape' ? ' selected' : '') + '>' + C.escapeHtml(t('expPortrait')) + '</option>' +
+                  '<option value="landscape"' + (expOpts.orientation === 'landscape' ? ' selected' : '') + '>' + C.escapeHtml(t('expLandscape')) + '</option>' +
+                '</select></div>' +
+                '<div class="col-4"><label class="label">' + C.escapeHtml(t('expDensityLbl')) + '</label><select class="select" data-exp-sel="density">' +
+                  '<option value="compact"' + (expOpts.density === 'compact' ? ' selected' : '') + '>' + C.escapeHtml(t('expDensityCompact')) + '</option>' +
+                  '<option value="normal"' + (expOpts.density === 'normal' ? ' selected' : '') + '>' + C.escapeHtml(t('expDensityNormal')) + '</option>' +
+                  '<option value="comfortable"' + (expOpts.density === 'comfortable' ? ' selected' : '') + '>' + C.escapeHtml(t('expDensityComfortable')) + '</option>' +
+                '</select></div>' +
+                '<div class="col-4"><label class="label">' + C.escapeHtml(t('expFontScaleLbl')) + '</label><select class="select" data-exp-sel="fontScale">' +
+                  '<option value="sm"' + (expOpts.fontScale === 'sm' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Small' : 'เล็ก') + '</option>' +
+                  '<option value="md"' + (expOpts.fontScale === 'md' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Medium' : 'กลาง') + '</option>' +
+                  '<option value="lg"' + (expOpts.fontScale === 'lg' ? ' selected' : '') + '>' + C.escapeHtml(isEn ? 'Large' : 'ใหญ่') + '</option>' +
+                '</select></div>' +
+              '</div>' +
+              '<div class="exp-chk-grid">' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showTitle"' + (expOpts.showTitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTitle')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showSubtitle"' + (expOpts.showSubtitle !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubtitle')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showLogo"' + (expOpts.showLogo !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowLogo')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showKpis"' + (expOpts.showKpis !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowKpis')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showTotals"' + (expOpts.showTotals !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowTotals')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showGeneratedAt"' + (expOpts.showGeneratedAt !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowGeneratedAt')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showPageNumbers"' + (expOpts.showPageNumbers !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowPageNumbers')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showSubItems"' + (expOpts.showSubItems !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowSubItems')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showCoords"' + (expOpts.showCoords !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowCoords')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="showFooter"' + (expOpts.showFooter !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expShowFooter')) + '</label>' +
+                '<label class="exp-chk-item"><input type="checkbox" data-exp-opt="zebraRows"' + (expOpts.zebraRows !== false ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expZebraRows')) + '</label>' +
               '</div>' +
             '</div>' +
+
             '<div class="exp-lock-box">' +
               '<div class="label" style="margin-bottom:6px;">🔒 ' + C.escapeHtml(t('expLockTitle')) + '</div>' +
               '<label class="row" style="gap:8px;cursor:pointer;margin-bottom:' + (exportState.lockEnabled ? '8px' : '0') + ';"><input type="checkbox" id="chkExpLock"' + (exportState.lockEnabled ? ' checked' : '') + ' /> ' + C.escapeHtml(t('expLockEnable')) + '</label>' +
               (exportState.lockEnabled
                 ? '<div class="row" style="flex-wrap:nowrap;max-width:460px;gap:6px;">' +
                     '<input id="expLockPassInput" class="input" type="' + (exportState.showLockPass ? 'text' : 'password') + '" placeholder="' + C.escapeHtml(t('expLockPassPlaceholder')) + '" value="' + C.escapeHtml(exportState.lockPassword || '') + '" autocomplete="new-password" />' +
-                    '<button type="button" class="btn btn-sm" id="btnToggleExpLockPass">' + C.escapeHtml(exportState.showLockPass ? (lang === 'en' ? 'Hide' : 'ซ่อน') : (lang === 'en' ? 'Show' : 'แสดง')) + '</button>' +
+                    '<button type="button" class="btn btn-sm" id="btnToggleExpLockPass">' + C.escapeHtml(exportState.showLockPass ? (isEn ? 'Hide' : 'ซ่อน') : (isEn ? 'Show' : 'แสดง')) + '</button>' +
                   '</div>' +
                   '<div class="meta-line" style="margin-top:6px;">• ' + C.escapeHtml(t('expLockHintPdf')) + '<br/>• ' + C.escapeHtml(t('expLockHintOther')) + '</div>'
                 : '') +
             '</div>' +
           '</div>' +
+
           '<div class="panel">' +
             '<div class="panel-head"><div>' + expHdrMeta + '<h3 class="panel-title" style="margin-top:4px;">Preview (' + sorted.length + ')</h3></div>' + renderColPicker('export') + '</div>' +
             '<div class="table-wrap"><table class="export-preview-table"><thead><tr>' +
+              (exportState.showPicker ? '<th style="width:36px;text-align:center;">✓</th>' : '') +
               (hasECol('date') ? '<th>' + C.escapeHtml(t('colDate')) + '</th>' : '') +
               (hasECol('title') ? '<th>' + C.escapeHtml(t('colTitleOnly')) + '</th>' : '') +
               (hasECol('details') ? '<th>' + C.escapeHtml(t('colDetails')) + '</th>' : '') +
@@ -9706,16 +11080,146 @@
             renderPager('expHist', histPageInfo) +
           '</div>';
 
+        const ensureExpOpts = function () {
+          state.settings.exportOptions = getNormalizedExportOptions();
+          return state.settings.exportOptions;
+        };
+
+        // Independent filter bindings
+        sec.querySelectorAll('[data-ef-preset]').forEach(function (b) {
+          b.onclick = function () {
+            ef.preset = b.getAttribute('data-ef-preset');
+            if (ef.preset !== 'all') { ef.start = ''; ef.end = ''; }
+            exportState.page = 1;
+            renderExportTab();
+          };
+        });
+        const bindEf = function (id, prop, isDate) {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.onchange = function () {
+            ef[prop] = el.value;
+            if (isDate && el.value) ef.preset = 'all';
+            exportState.page = 1;
+            renderExportTab();
+          };
+        };
+        bindEf('efStart', 'start', true);
+        bindEf('efEnd', 'end', true);
+        bindEf('efTimeStart', 'timeStart', false);
+        bindEf('efTimeEnd', 'timeEnd', false);
+        bindEf('efType', 'type', false);
+        bindEf('efCategory', 'category', false);
+        const efSortEl = document.getElementById('efSort');
+        if (efSortEl) efSortEl.onchange = function () {
+          const parts = efSortEl.value.split(':');
+          exportState.sortKey = parts[0] || 'date';
+          exportState.sortDir = parts[1] || 'desc';
+          exportState.page = 1;
+          renderExportTab();
+        };
+        const efQ = document.getElementById('efQuery');
+        if (efQ) efQ.oninput = function () {
+          const pos = efQ.selectionStart;
+          ef.itemQuery = efQ.value;
+          exportState.page = 1;
+          renderExportTab();
+          const n = document.getElementById('efQuery');
+          if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
+        };
+        const efReset = document.getElementById('btnEfReset');
+        if (efReset) efReset.onclick = function () {
+          exportState.filter = { preset: 'all', start: '', end: '', timeStart: '', timeEnd: '', type: 'all', category: 'all', itemQuery: '' };
+          exportState.sortKey = 'date'; exportState.sortDir = 'desc';
+          exportState.page = 1;
+          renderExportTab();
+        };
+
+        // Manual entry picker bindings
+        const pickModeChk = document.getElementById('chkExpPickMode');
+        if (pickModeChk) pickModeChk.onchange = function () {
+          exportState.pickMode = pickModeChk.checked;
+          if (exportState.pickMode && exportState.selectedIds.size === 0) {
+            candidates.forEach(function (tx) { exportState.selectedIds.add(tx.id); });
+          }
+          if (exportState.pickMode) exportState.showPicker = true;
+          exportState.page = 1;
+          renderExportTab();
+        };
+        const togglePickerBtn = document.getElementById('btnToggleExpPicker');
+        if (togglePickerBtn) togglePickerBtn.onclick = function () {
+          exportState.showPicker = !exportState.showPicker;
+          renderExportTab();
+        };
+        const pickAllBtn = document.getElementById('btnExpPickAll');
+        if (pickAllBtn) pickAllBtn.onclick = function () {
+          candidates.forEach(function (tx) { exportState.selectedIds.add(tx.id); });
+          exportState.pickMode = true;
+          renderExportTab();
+        };
+        const pickClrBtn = document.getElementById('btnExpPickClear');
+        if (pickClrBtn) pickClrBtn.onclick = function () {
+          exportState.selectedIds.clear();
+          exportState.pickMode = true;
+          renderExportTab();
+        };
+        sec.querySelectorAll('[data-cand-id], [data-epick-id]').forEach(function (chk) {
+          chk.onchange = function () {
+            const id = chk.getAttribute('data-cand-id') || chk.getAttribute('data-epick-id');
+            if (!id) return;
+            if (chk.checked) exportState.selectedIds.add(id);
+            else exportState.selectedIds.delete(id);
+            exportState.pickMode = true;
+            renderExportTab();
+          };
+        });
+
+        // Report customization bindings
         sec.querySelectorAll('[data-exp-opt]').forEach(function (chk) {
           chk.onchange = function () {
-            if (!state.settings.exportOptions || typeof state.settings.exportOptions !== 'object') {
-              state.settings.exportOptions = { showTitle: true, showSubtitle: true, showTotals: true, showGeneratedAt: true };
-            }
-            state.settings.exportOptions[chk.getAttribute('data-exp-opt')] = chk.checked;
+            const opts = ensureExpOpts();
+            opts[chk.getAttribute('data-exp-opt')] = chk.checked;
             persist();
             renderExportTab();
           };
         });
+        sec.querySelectorAll('[data-exp-sel]').forEach(function (sel) {
+          sel.onchange = function () {
+            const opts = ensureExpOpts();
+            opts[sel.getAttribute('data-exp-sel')] = sel.value;
+            persist();
+            renderExportTab();
+          };
+        });
+        sec.querySelectorAll('[data-exp-txt]').forEach(function (inp) {
+          inp.oninput = function () {
+            const opts = ensureExpOpts();
+            opts[inp.getAttribute('data-exp-txt')] = inp.value;
+            persist();
+          };
+        });
+        const logoIn = document.getElementById('expLogoInput');
+        if (logoIn) logoIn.onchange = function () {
+          const f = logoIn.files && logoIn.files[0];
+          if (!f) return;
+          resizeLogoDataUrl(f, function (dataUrl) {
+            if (!dataUrl) { toast(isEn ? 'Could not read logo image' : 'ไม่สามารถอ่านไฟล์โลโก้ได้', 'error'); return; }
+            const opts = ensureExpOpts();
+            opts.logoDataUrl = dataUrl;
+            opts.showLogo = true;
+            persist();
+            renderExportTab();
+            toast(isEn ? 'Logo updated' : 'อัปโหลดโลโก้เรียบร้อยแล้ว', 'success');
+          });
+        };
+        const rmLogo = document.getElementById('btnRemoveExpLogo');
+        if (rmLogo) rmLogo.onclick = function () {
+          const opts = ensureExpOpts();
+          opts.logoDataUrl = '';
+          persist();
+          renderExportTab();
+        };
+
         const lockChk = document.getElementById('chkExpLock');
         if (lockChk) lockChk.onchange = function () { exportState.lockEnabled = lockChk.checked; renderExportTab(); };
         const lockPassIn = document.getElementById('expLockPassInput');
@@ -9730,9 +11234,9 @@
           return pw;
         };
 
-        const exportLockedVault = async function (fmtLabel, origName, origMime, contentStr, pw) {
-          const env = await C.encryptBackup({ content: contentStr, fileName: origName, mime: origMime }, pw, []);
-          const html = C.buildEncryptedHtmlVault(env, origName, origMime, state.settings.appName + ' · ' + fmtLabel, lang);
+        const exportLockedVault = async function (fmtLabel, origName, origMime, contentData, pw, isBase64) {
+          const env = await C.encryptBackup({ content: contentData, fileName: origName, mime: origMime, isBase64: Boolean(isBase64) }, pw, []);
+          const html = C.buildEncryptedHtmlVault(env, origName, origMime, (hdrInfo.title || state.settings.appName) + ' · ' + fmtLabel, lang);
           const outName = origName + '.locked.html';
           downloadBlob(html, outName, 'text/html;charset=utf-8');
           const bytesLen = new TextEncoder().encode(html).length;
@@ -9749,14 +11253,17 @@
           b.onclick = function () { exportState.source = b.getAttribute('data-esrc'); exportState.page = 1; renderExportTab(); };
         });
 
-        document.getElementById('btnPrintPdf').onclick = function () {
+        document.getElementById('btnPrintPdf').onclick = async function () {
+          if (!sorted.length) { toast(t('expNoItemsWarn'), 'warn'); return; }
+          const curOpts = getNormalizedExportOptions();
           const pw = getLockPwOrWarn();
           if (pw === null) return;
           if (pw) {
             toast(t('expLockPdfCreating'), 'info');
+            const logoImg = curOpts.showLogo !== false ? await loadImageOptional(curOpts.logoDataUrl) : null;
             setTimeout(function () {
               try {
-                const pdfBytes = renderReportToEncryptedPdf(sorted, eCols, expOpts, pw);
+                const pdfBytes = renderReportToEncryptedPdf(sorted, eCols, curOpts, pw, logoImg);
                 const fname = 'fintrack-export-' + todayISO() + '.locked.pdf';
                 const blob = new Blob([pdfBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
@@ -9764,7 +11271,7 @@
                 a.href = url; a.download = fname;
                 document.body.appendChild(a); a.click(); a.remove();
                 setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-                recordExportHistory('PDF', fname, sorted, eCols, expOpts, true, pdfBytes.length);
+                recordExportHistory('PDF', fname, sorted, eCols, curOpts, true, pdfBytes.length);
                 pushAudit('EXPORT_PDF_LOCKED', null, { count: sorted.length, file: fname, bytes: pdfBytes.length });
                 persist();
                 renderExportTab();
@@ -9775,53 +11282,75 @@
             }, 30);
             return;
           }
-          recordExportHistory('PDF', 'fintrack-print-' + todayISO() + '.pdf', sorted, eCols, expOpts, false, 0);
-          pushAudit('EXPORT_PDF_PRINT', null, { count: sorted.length });
-          persist();
-          window.print();
-          renderExportTab();
+          openPrintPreviewModal(sorted, eCols, curOpts, candidates.length);
         };
 
         document.getElementById('btnExpXlsx').onclick = async function () {
+          if (!sorted.length) { toast(t('expNoItemsWarn'), 'warn'); return; }
           const pw = getLockPwOrWarn();
           if (pw === null) return;
+          const curOpts = getNormalizedExportOptions();
+          const curHdr = resolveExportHeaderTexts(curOpts, sorted, candidates.length);
           const ccExp = getCustomColors();
-          const xml = C.generateSpreadsheetML(sorted, state.settings.appName, eCols, {
-            headerBg: ccExp.exportHeaderBg,
-            headerText: ccExp.exportHeaderText,
-            incomeColor: ccExp.txIncome,
-            expenseColor: ccExp.txExpense,
+          const xlsxBytes = C.generateXlsxBytes(sorted, curHdr.title, eCols, {
+            headerBg: ccExp.exportHeaderBg || '#0F172A',
+            headerText: ccExp.exportHeaderText || '#FFFFFF',
+            incomeColor: ccExp.txIncome || '#0F766E',
+            expenseColor: ccExp.txExpense || '#BE123C',
             datePattern: getTabDatePattern('export'),
             timeFormat: state.settings.timeFormat,
             lang: lang,
             subItemSymbol: C.normalizeSubItemSymbol(state.settings.subItemSymbol),
-            showTitle: expOpts.showTitle,
-            showTotals: expOpts.showTotals,
-            showGeneratedAt: expOpts.showGeneratedAt
+            showTitle: curOpts.showTitle,
+            showSubtitle: curOpts.showSubtitle,
+            subtitle: curHdr.subtitle,
+            showTotals: curOpts.showTotals,
+            showGeneratedAt: curOpts.showGeneratedAt,
+            generatedAtText: curHdr.genText,
+            showFooter: curOpts.showFooter,
+            footerText: curHdr.footer,
+            showSubItems: curOpts.showSubItems,
+            showCoords: curOpts.showCoords,
+            zebraRows: curOpts.zebraRows,
+            orientation: curOpts.orientation
           });
+          const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
           const fname = 'fintrack-export-' + todayISO() + '.xlsx';
-          if (pw) { await exportLockedVault('XLSX', fname, 'application/vnd.ms-excel;charset=utf-8', xml, pw); return; }
-          downloadBlob(xml, fname, 'application/vnd.ms-excel;charset=utf-8');
-          recordExportHistory('XLSX', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(xml).length);
-          pushAudit('EXPORT_XLSX', null, { count: sorted.length }); persist(); renderExportTab();
+          if (pw) {
+            await exportLockedVault('XLSX', fname, xlsxMime, C.bytesToBase64(xlsxBytes), pw, true);
+            return;
+          }
+          const blob = new Blob([xlsxBytes], { type: xlsxMime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = fname;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+          recordExportHistory('XLSX', fname, sorted, eCols, curOpts, false, xlsxBytes.length);
+          pushAudit('EXPORT_XLSX', null, { count: sorted.length, file: fname, bytes: xlsxBytes.length });
+          persist();
+          renderExportTab();
+          toast(t('expXlsxDownloaded'), 'success');
         };
 
         document.getElementById('btnExpCsv').onclick = async function () {
+          if (!sorted.length) { toast(t('expNoItemsWarn'), 'warn'); return; }
           const pw = getLockPwOrWarn();
           if (pw === null) return;
           const csv = C.generateCsv(sorted, eCols, { lang: lang, subItemSymbol: C.normalizeSubItemSymbol(state.settings.subItemSymbol) });
           const fname = 'fintrack-export-' + todayISO() + '.csv';
-          if (pw) { await exportLockedVault('CSV', fname, 'text/csv;charset=utf-8', csv, pw); return; }
+          if (pw) { await exportLockedVault('CSV', fname, 'text/csv;charset=utf-8', csv, pw, false); return; }
           downloadBlob(csv, fname, 'text/csv;charset=utf-8');
           recordExportHistory('CSV', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(csv).length);
           pushAudit('EXPORT_CSV', null, { count: sorted.length }); persist(); renderExportTab();
         };
 
         document.getElementById('btnExpJson').onclick = async function () {
+          if (!sorted.length) { toast(t('expNoItemsWarn'), 'warn'); return; }
           const pw = getLockPwOrWarn();
           if (pw === null) return;
           const fname = 'fintrack-export-' + todayISO() + '.json';
-          if (pw) { await exportLockedVault('JSON', fname, 'application/json;charset=utf-8', jsonStr, pw); return; }
+          if (pw) { await exportLockedVault('JSON', fname, 'application/json;charset=utf-8', jsonStr, pw, false); return; }
           downloadBlob(jsonStr, fname, 'application/json;charset=utf-8');
           recordExportHistory('JSON', fname, sorted, eCols, expOpts, false, new TextEncoder().encode(jsonStr).length);
           pushAudit('EXPORT_JSON', null, { count: sorted.length }); persist(); renderExportTab();

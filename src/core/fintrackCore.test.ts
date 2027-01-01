@@ -1608,6 +1608,108 @@ test('calcUnitLineTotal, calcUnitsTotalPrice, and formatUnitRowText multiply uni
   );
 });
 
+test('crc32Bytes matches IEEE 802.3 vector and sanitizeSheetName strips Excel-illegal chars', () => {
+  const vec = new TextEncoder().encode('123456789');
+  assert.equal(C.crc32Bytes(vec), 0xCBF43926);
+  assert.equal(C.sanitizeSheetName('FinTrack: [2027/01]*?\\Report Very Long Sheet Name Here'), 'FinTrack 2027 01 Report Very Lo');
+  assert.equal(C.sanitizeSheetName('   []*?/\\   '), 'FinTrack');
+  assert.equal(C.bytesToBase64(new Uint8Array([0x50, 0x4b, 0x03, 0x04])), 'UEsDBA==');
+});
 
+test('generateXlsxBytes produces a valid OOXML ZIP archive with Thai UTF-8, numeric amounts, sub-items, and styles', () => {
+  const txs = [
+    {
+      id: 'x1',
+      date: '2027-01-01',
+      time: '09:30',
+      type: 'expense',
+      category: 'อาหารและเครื่องดื่ม',
+      title: 'Café Amazon',
+      baseTitle: 'Café Amazon',
+      details: 'A & B <test> "ok"\x00\x07',
+      amount: 180,
+      units: [{ label: 'เอสเปรสโซเย็น', price: '60', qty: '3', unit: 'แก้ว' }],
+      location: { place: 'ปตท.ป่าสัก', lat: 8.0047, lng: 98.3115 },
+      attachments: [{ name: 'slip.jpg', drivePath: 'FinTrack/2027-01/slip.jpg' }],
+      deleted: false,
+    },
+    {
+      id: 'x2',
+      date: '2027-01-02',
+      time: '',
+      type: 'income',
+      category: 'รายรับ',
+      title: 'โอนเงิน',
+      details: '',
+      amount: 3500.5,
+      location: null,
+      attachments: [],
+      deleted: false,
+    },
+  ];
+  const xlsx = C.generateXlsxBytes(txs, 'รายงานรายรับ–รายจ่าย', ['date', 'type', 'category', 'title', 'details', 'location', 'attachments', 'amount'], {
+    lang: 'th',
+    subItemSymbol: '↳',
+    showTitle: true,
+    showSubtitle: true,
+    subtitle: 'สรุปประจำเดือน',
+    showGeneratedAt: true,
+    generatedAtText: '01/01/2570 09:30',
+    showTotals: true,
+    showFooter: true,
+    footerText: 'ผู้จัดทำ: ทดสอบ',
+    showSubItems: true,
+    showCoords: true,
+    orientation: 'landscape',
+  });
+  assert.ok(xlsx instanceof Uint8Array);
+  assert.ok(xlsx.length > 1000);
+  // PK\x03\x04 ZIP magic
+  assert.equal(xlsx[0], 0x50);
+  assert.equal(xlsx[1], 0x4b);
+  assert.equal(xlsx[2], 0x03);
+  assert.equal(xlsx[3], 0x04);
 
+  const asText = new TextDecoder().decode(xlsx);
+  assert.ok(asText.includes('[Content_Types].xml'));
+  assert.ok(asText.includes('_rels/.rels'));
+  assert.ok(asText.includes('xl/workbook.xml'));
+  assert.ok(asText.includes('xl/_rels/workbook.xml.rels'));
+  assert.ok(asText.includes('xl/styles.xml'));
+  assert.ok(asText.includes('xl/worksheets/sheet1.xml'));
+  assert.ok(asText.includes('รายงานรายรับ–รายจ่าย'));
+  assert.ok(asText.includes('↳ เอสเปรสโซเย็น 60 บาท × 3 แก้ว = 180 บาท'));
+  assert.ok(asText.includes('A &amp; B &lt;test&gt; &quot;ok&quot;'));
+  assert.ok(asText.includes('<v>-180.00</v>'));
+  assert.ok(asText.includes('<v>3500.50</v>'));
+  assert.ok(asText.includes('orientation="landscape"'));
+  assert.ok(asText.includes('ผู้จัดทำ: ทดสอบ'));
+  // Extract sheet1.xml payload from the ZIP archive and verify control char \x07 was stripped from XML
+  assert.ok(!asText.includes('ok"\x00\x07'));
+  assert.ok(!asText.includes('ok"\x07'));
+  assert.ok(asText.includes('A &amp; B &lt;test&gt; &quot;ok&quot;</t>'));
 
+  // Respect showSubItems: false & showCoords: false
+  const compact = C.generateXlsxBytes(txs, 'Compact', ['title', 'location', 'amount'], {
+    lang: 'th',
+    showSubItems: false,
+    showCoords: false,
+  });
+  const compactText = new TextDecoder().decode(compact);
+  assert.ok(!compactText.includes('↳ เอสเปรสโซเย็น'));
+  assert.ok(!compactText.includes('>Lat<'));
+});
+
+test('buildPdfFromJpegPages supports landscape and portrait A4 MediaBox and vault supports isBase64', () => {
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+  const landPdf = C.buildPdfFromJpegPages([{ jpegBytes: fakeJpeg, widthPx: 1754, heightPx: 1240 }], '');
+  const landStr = new TextDecoder('latin1').decode(landPdf);
+  assert.ok(landStr.includes('/MediaBox [0 0 841.89 595.28]'));
+
+  const portPdf = C.buildPdfFromJpegPages([{ jpegBytes: fakeJpeg, widthPx: 1240, heightPx: 1754 }], '');
+  const portStr = new TextDecoder('latin1').decode(portPdf);
+  assert.ok(portStr.includes('/MediaBox [0 0 595.28 841.89]'));
+
+  const vaultHtml = C.buildEncryptedHtmlVault({ salt: 'AA==', iv: 'AA==', ciphertext: 'AA==', iterations: 1 }, 'report.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Test', 'th');
+  assert.ok(vaultHtml.includes('data.isBase64?b64(data.content||""):(data.content||"")'));
+});
