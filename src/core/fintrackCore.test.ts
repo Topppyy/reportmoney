@@ -1549,5 +1549,65 @@ test('sub-items propagate to filterTransactions, computeAnalytics grouping, expo
   assert.ok(auditText.includes('อเมริกาโน่น้ำส้ม 70 บาท 1 แก้ว'));
 });
 
+test('evalSafeMath parses arithmetic (+ - * / parentheses unicode) safely and rejects invalid expressions', () => {
+  assert.equal(C.evalSafeMath('60'), 60);
+  assert.equal(C.evalSafeMath('60+10'), 70);
+  assert.equal(C.evalSafeMath('100-15'), 85);
+  assert.equal(C.evalSafeMath('60*3'), 180);
+  assert.equal(C.evalSafeMath('60×3'), 180);
+  assert.equal(C.evalSafeMath('120/2'), 60);
+  assert.equal(C.evalSafeMath('120÷4'), 30);
+  assert.equal(C.evalSafeMath('(50+10)*3'), 180);
+  assert.equal(C.evalSafeMath('1,200.50 + 99.50'), 1300);
+  assert.equal(C.evalSafeMath('10/0'), null);
+  assert.equal(C.evalSafeMath('abc'), null);
+  assert.equal(C.evalSafeMath(''), null);
+  assert.equal(C.evalSafeMath('alert(1)'), null);
+  assert.equal(C.evalSafeMath('60+'), null);
+});
+
+test('calcUnitLineTotal, calcUnitsTotalPrice, and formatUnitRowText multiply unit price by qty and evaluate math expressions', () => {
+  // User's exact example: Espresso 60 baht x 3 cups = 180 baht
+  const espresso = { label: 'เอสเปรสโซเย็น หวานปกติ', price: '60', qty: '3', unit: 'แก้ว' };
+  const line1 = C.calcUnitLineTotal(espresso);
+  assert.ok(line1);
+  assert.equal(line1.unitPrice, 60);
+  assert.equal(line1.qty, 3);
+  assert.equal(line1.hasExplicitQty, true);
+  assert.equal(line1.lineTotal, 180);
+  assert.equal(
+    C.formatUnitRowText(espresso, 'th'),
+    'เอสเปรสโซเย็น หวานปกติ 60 บาท × 3 แก้ว = 180 บาท'
+  );
+  assert.equal(
+    C.formatUnitRowText(espresso, 'en'),
+    'เอสเปรสโซเย็น หวานปกติ 60 THB × 3 แก้ว = 180 THB'
+  );
+
+  // Combined multi-row + math expressions + blank qty (defaults to 1) + fractional qty
+  const totals = C.calcUnitsTotalPrice([
+    espresso,
+    { label: 'อเมริกาโน่น้ำส้ม', price: '50+20', qty: '2', unit: 'แก้ว' },
+    { label: 'เค้กแบ่งครึ่ง', price: '180/2', qty: '0.5', unit: 'ชิ้น' },
+    { label: 'ขนมปัง', price: '35', qty: '', unit: 'ชิ้น' },
+    { label: 'invalid', price: '10/0', qty: '2', unit: 'ชิ้น' },
+  ]);
+  assert.equal(totals.hasAnyPrice, true);
+  assert.equal(totals.pricedCount, 4);
+  assert.equal(totals.totalQty, 6.5);
+  assert.equal(totals.total, 180 + 140 + 45 + 35); // 400
+
+  // Format with expression price & blank qty
+  assert.equal(
+    C.formatUnitRowText({ label: 'อเมริกาโน่น้ำส้ม', price: '50+20', qty: '1+1', unit: 'แก้ว' }, 'th'),
+    'อเมริกาโน่น้ำส้ม 70 บาท × 2 แก้ว = 140 บาท'
+  );
+  assert.equal(
+    C.formatUnitRowText({ label: 'ขนมปัง', price: '35', qty: '', unit: 'ชิ้น' }, 'th'),
+    'ขนมปัง 35 บาท ชิ้น'
+  );
+});
+
+
 
 

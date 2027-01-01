@@ -519,6 +519,13 @@
     }
     .sub-row-inc input { margin: 0; cursor: pointer; accent-color: var(--accent); }
     .sub-row-mode-note { font-size: calc(11.5px * var(--font-scale, 1)); color: var(--text-muted); margin: 0 0 8px; }
+    .sub-row-subtotal {
+      font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 700;
+      color: var(--accent-text); background: var(--accent-soft);
+      border: 1px solid var(--accent-border); border-radius: var(--radius-sm);
+      padding: 4px 8px; white-space: nowrap; min-width: 76px; text-align: right;
+    }
+    .sub-row-subtotal.is-empty { visibility: hidden; display: none; }
     .sub-units-summary {
       margin-top: 8px; padding: 6px 10px; border-radius: var(--radius-sm);
       background: var(--accent-soft); border: 1px solid var(--accent-border);
@@ -2092,21 +2099,127 @@
         return hasQty || hasUnit || hasLabel || hasPrice;
       }
 
+      function evalSafeMath(raw) {
+        if (raw === null || raw === undefined) return null;
+        if (typeof raw === 'number') return isFinite(raw) ? raw : null;
+        let s = String(raw).trim();
+        if (!s || s.length > 120) return null;
+        s = s.replace(/,/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/\s+/g, '');
+        if (!/^[0-9+\-*/().]+$/.test(s)) return null;
+        let pos = 0;
+        function parseExpr() {
+          let val = parseTerm();
+          if (val === null) return null;
+          while (pos < s.length && (s[pos] === '+' || s[pos] === '-')) {
+            const op = s[pos++];
+            const rhs = parseTerm();
+            if (rhs === null) return null;
+            val = op === '+' ? val + rhs : val - rhs;
+            if (!isFinite(val)) return null;
+          }
+          return val;
+        }
+        function parseTerm() {
+          let val = parseFactor();
+          if (val === null) return null;
+          while (pos < s.length && (s[pos] === '*' || s[pos] === '/')) {
+            const op = s[pos++];
+            const rhs = parseFactor();
+            if (rhs === null) return null;
+            if (op === '/') {
+              if (rhs === 0) return null;
+              val = val / rhs;
+            } else {
+              val = val * rhs;
+            }
+            if (!isFinite(val)) return null;
+          }
+          return val;
+        }
+        function parseFactor() {
+          if (pos >= s.length) return null;
+          if (s[pos] === '+') { pos++; return parseFactor(); }
+          if (s[pos] === '-') {
+            pos++;
+            const f = parseFactor();
+            return f === null ? null : -f;
+          }
+          if (s[pos] === '(') {
+            pos++;
+            const inner = parseExpr();
+            if (inner === null || s[pos] !== ')') return null;
+            pos++;
+            return inner;
+          }
+          const start = pos;
+          let seenDot = false;
+          while (pos < s.length && ((s[pos] >= '0' && s[pos] <= '9') || s[pos] === '.')) {
+            if (s[pos] === '.') {
+              if (seenDot) return null;
+              seenDot = true;
+            }
+            pos++;
+          }
+          if (pos === start) return null;
+          const tok = s.slice(start, pos);
+          if (tok === '.') return null;
+          const n = Number(tok);
+          return isFinite(n) ? n : null;
+        }
+        const res = parseExpr();
+        if (res === null || pos !== s.length || !isFinite(res)) return null;
+        return Math.round(res * 1000000) / 1000000;
+      }
+
+      function formatCleanNumber(n) {
+        const num = Math.round(Number(n) * 100) / 100;
+        if (!isFinite(num)) return '';
+        return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, '');
+      }
+
+      function calcUnitLineTotal(p) {
+        if (!p || typeof p !== 'object') return null;
+        if (p.price === '' || p.price === null || p.price === undefined) return null;
+        const unitPrice = evalSafeMath(p.price);
+        if (unitPrice === null || !isFinite(unitPrice) || unitPrice < 0) return null;
+        let qty = 1;
+        let hasExplicitQty = false;
+        const rawQty = (p.qty !== null && p.qty !== undefined) ? String(p.qty).trim() : '';
+        if (rawQty !== '') {
+          const parsedQty = evalSafeMath(rawQty);
+          if (parsedQty !== null && isFinite(parsedQty) && parsedQty >= 0) {
+            qty = parsedQty;
+            hasExplicitQty = true;
+          }
+        }
+        const lineTotal = Math.round(unitPrice * qty * 100) / 100;
+        return {
+          unitPrice: Math.round(unitPrice * 100) / 100,
+          qty: qty,
+          hasExplicitQty: hasExplicitQty,
+          lineTotal: lineTotal
+        };
+      }
+
       function calcUnitsTotalPrice(pairs) {
         let sum = 0;
         let pricedCount = 0;
+        let totalQty = 0;
+        const lines = [];
         (pairs || []).forEach(function (p) {
-          if (!p || typeof p !== 'object') return;
-          if (p.price === '' || p.price === null || p.price === undefined) return;
-          const n = Number(p.price);
-          if (!isFinite(n) || n < 0) return;
-          sum += n;
+          const calc = calcUnitLineTotal(p);
+          lines.push(calc);
+          if (!calc) return;
+          sum += calc.lineTotal;
           pricedCount += 1;
+          totalQty += calc.qty;
         });
         return {
           total: Math.round(sum * 100) / 100,
           hasAnyPrice: pricedCount > 0,
-          pricedCount: pricedCount
+          pricedCount: pricedCount,
+          totalQty: Math.round(totalQty * 1000) / 1000,
+          lines: lines
         };
       }
 
@@ -2114,17 +2227,23 @@
         if (!p || typeof p !== 'object') return '';
         const lbl = p.label ? String(p.label).trim() : '';
         const unitLabel = lang === 'en' ? 'THB' : 'บาท';
-        let priceTxt = '';
-        if (p.price !== '' && p.price !== null && p.price !== undefined) {
-          const pn = Number(p.price);
-          if (isFinite(pn) && pn >= 0) {
-            const pStr = Number.isInteger(pn) ? String(pn) : pn.toFixed(2).replace(/\.?0+$/, '');
-            priceTxt = pStr + ' ' + unitLabel;
-          }
-        }
-        const qty = (p.qty !== '' && p.qty !== undefined && p.qty !== null) ? String(p.qty).trim() : '';
+        const calc = calcUnitLineTotal(p);
         const unit = p.unit ? String(p.unit).trim() : '';
-        return [lbl, priceTxt, qty, unit].filter(Boolean).join(' ');
+        if (calc) {
+          const pStr = formatCleanNumber(calc.unitPrice);
+          const qStr = formatCleanNumber(calc.qty);
+          if (calc.hasExplicitQty && calc.qty !== 1) {
+            const totalStr = formatCleanNumber(calc.lineTotal);
+            const unitPart = unit ? (' ' + unit) : '';
+            return [lbl, pStr + ' ' + unitLabel + ' × ' + qStr + unitPart + ' = ' + totalStr + ' ' + unitLabel].filter(Boolean).join(' ');
+          }
+          const qtyOut = calc.hasExplicitQty ? qStr : '';
+          return [lbl, pStr + ' ' + unitLabel, qtyOut, unit].filter(Boolean).join(' ');
+        }
+        const rawQty = (p.qty !== '' && p.qty !== undefined && p.qty !== null) ? String(p.qty).trim() : '';
+        const evalQ = rawQty !== '' ? evalSafeMath(rawQty) : null;
+        const qtyTxt = evalQ !== null && evalQ >= 0 ? formatCleanNumber(evalQ) : rawQty;
+        return [lbl, qtyTxt, unit].filter(Boolean).join(' ');
       }
 
       function composeItemNameFromUnits(pairs, fallback, lang) {
@@ -3270,9 +3389,10 @@
             continue;
           }
           const units = Array.isArray(tx.units) ? tx.units.map(function (u) {
+            const ep = (u && u.price !== '' && u.price != null) ? evalSafeMath(u.price) : null;
             return {
               label: String((u && u.label) || ''),
-              price: (u && u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+              price: (ep !== null && ep >= 0) ? formatCleanNumber(ep) : '',
               qty: (u && u.qty != null) ? String(u.qty) : '',
               unit: String((u && u.unit) || ''),
               includeInTitle: Boolean(u && u.includeInTitle)
@@ -4233,6 +4353,8 @@
         findTypoSuggestion: findTypoSuggestion,
         DEFAULT_SUB_ITEM_SYMBOL: DEFAULT_SUB_ITEM_SYMBOL,
         normalizeSubItemSymbol: normalizeSubItemSymbol,
+        evalSafeMath: evalSafeMath,
+        calcUnitLineTotal: calcUnitLineTotal,
         calcUnitsTotalPrice: calcUnitsTotalPrice,
         formatUnitRowText: formatUnitRowText,
         composeItemNameFromUnits: composeItemNameFromUnits,
@@ -4435,12 +4557,14 @@
           mapsUrl: 'วาง URL Google Maps เพื่อดึงชื่อและพิกัดอัตโนมัติ', parseUrl: 'ดึงพิกัด',
           clearCoords: 'ล้างพิกัด', gpsBtn: 'ดึง GPS', mapHint: 'คลิกบนแผนที่จำลองเพื่อปักหมุดพิกัด Lat / Lng',
           unitsHeading: 'รายการย่อย (จำนวน ราคา และหน่วยนับ)', addUnit: '+ เพิ่มรายการย่อย',
-          qty: 'จำนวน', unit: 'หน่วย', labelOpt: 'รายการย่อย', unitPriceOpt: 'ราคา (บาท)',
+          qty: 'จำนวน', unit: 'หน่วย', labelOpt: 'รายการย่อย', unitPriceOpt: 'ราคา/หน่วย (บาท)',
+          unitPriceMathHint: 'รองรับสูตร + − × ÷ เช่น 60+10 หรือ 120/2 และจะคูณจำนวนให้อัตโนมัติ',
           unitAutoTotalHint: 'รวมจากรายการย่อยอัตโนมัติ', unitSumLabel: 'รวมราคาจากรายการย่อย {n} รายการ',
+          unitSumUnitsSuffix: ' (รวม {q} หน่วย)',
           includeInTitleLabel: 'ดึงเข้าชื่อหลัก',
           includeInTitleHint: 'ติ๊กเพื่อนำรายการย่อยนี้ไปประกอบต่อท้ายชื่อรายการหลัก',
-          unitsModeDefaultOffNote: 'ค่าเริ่มต้น: ไม่ดึงรายการย่อยเข้าชื่อหลักอัตโนมัติ (ติ๊กเลือกเฉพาะรายการที่ต้องการได้)',
-          unitsModeDefaultOnNote: 'ค่าเริ่มต้น: ดึงรายการย่อยเข้าชื่อหลักอัตโนมัติ (ปรับได้ที่หน้าตั้งค่า)',
+          unitsModeDefaultOffNote: 'ค่าเริ่มต้น: ไม่ดึงรายการย่อยเข้าชื่อหลักอัตโนมัติ (ติ๊กเลือกเฉพาะรายการที่ต้องการได้ · คิดราคา×จำนวน และรองรับ + − × ÷ อัตโนมัติ)',
+          unitsModeDefaultOnNote: 'ค่าเริ่มต้น: ดึงรายการย่อยเข้าชื่อหลักอัตโนมัติ (ปรับได้ที่หน้าตั้งค่า · คิดราคา×จำนวน และรองรับ + − × ÷ อัตโนมัติ)',
           composeSubItemsSettingLabel: 'ดึงรายการย่อยไปประกอบในชื่อรายการหลักโดยอัตโนมัติ (ค่าเริ่มต้นสำหรับรายการย่อยใหม่)',
           composeSubItemsSettingDesc: 'หากปิดไว้ ชื่อรายการหลักจะสั้นกระชับ และรายการย่อยจะแสดงขึ้นบรรทัดใหม่พร้อมสัญลักษณ์นำหน้าเท่านั้น (ยังสามารถติ๊กเลือกทีละรายการย่อยในหน้าบันทึกได้)',
           subItemSymbolLabel: 'สัญลักษณ์นำหน้ารายการย่อย (ในตาราง "บันทึกและดูรายการ")',
@@ -4793,12 +4917,14 @@
           mapsUrl: 'Paste Google Maps URL to auto-extract place & Lat/Lng', parseUrl: 'Parse URL',
           clearCoords: 'Clear coords', gpsBtn: 'Use GPS', mapHint: 'Click on the simulated map to drop a Lat / Lng pin',
           unitsHeading: 'Sub-items (qty, price & unit)', addUnit: '+ Add sub-item',
-          qty: 'Qty', unit: 'Unit', labelOpt: 'Sub-item', unitPriceOpt: 'Price (THB)',
+          qty: 'Qty', unit: 'Unit', labelOpt: 'Sub-item', unitPriceOpt: 'Unit price (THB)',
+          unitPriceMathHint: 'Supports + − × ÷ (e.g. 60+10 or 120/2) and auto-multiplies by qty',
           unitAutoTotalHint: 'Auto-summed from sub-items', unitSumLabel: 'Subtotal from {n} priced sub-items',
+          unitSumUnitsSuffix: ' ({q} units total)',
           includeInTitleLabel: 'In title',
           includeInTitleHint: 'Check to append this sub-item to the main title',
-          unitsModeDefaultOffNote: 'Default: Sub-items are not added to the main title automatically (check individual rows to include).',
-          unitsModeDefaultOnNote: 'Default: New sub-items are added to the main title automatically (adjustable in Settings).',
+          unitsModeDefaultOffNote: 'Default: Sub-items are not added to the main title automatically (auto-calculates price × qty and + − × ÷).',
+          unitsModeDefaultOnNote: 'Default: New sub-items are added to the main title automatically (auto-calculates price × qty and + − × ÷).',
           composeSubItemsSettingLabel: 'Auto-compose sub-items into main title by default',
           composeSubItemsSettingDesc: 'When off, main titles stay concise and sub-items appear on new indented lines with your prefix symbol. You can still opt in per sub-item while entering.',
           subItemSymbolLabel: 'Sub-item prefix symbol (in Transactions table)',
@@ -7159,11 +7285,18 @@
           txForm.amount = String(unitTotals.total);
         }
         const unitRowsHtml = txForm.units.map(function (u, i) {
+          const lineCalc = unitTotals.lines[i];
+          const subTxt = lineCalc
+            ? ((lineCalc.hasExplicitQty && lineCalc.qty !== 1)
+                ? (C.formatMoney(lineCalc.unitPrice, lang).replace(/\.00$/, '') + ' × ' + String(lineCalc.qty) + ' = ' + C.formatMoney(lineCalc.lineTotal, lang) + ' ' + t('thb'))
+                : ('= ' + C.formatMoney(lineCalc.lineTotal, lang) + ' ' + t('thb')))
+            : '';
           return '<div class="sub-row">' +
             '<input class="input" style="flex:2;min-width:140px;" data-u-lbl="' + i + '" placeholder="' + C.escapeHtml(t('labelOpt')) + '" value="' + C.escapeHtml(u.label || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
-            '<input class="input tabular" style="width:110px;" type="number" step="0.01" min="0" data-u-price="' + i + '" placeholder="' + C.escapeHtml(t('unitPriceOpt')) + '" value="' + C.escapeHtml(u.price != null ? String(u.price) : '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
-            '<input class="input tabular" style="width:82px;" type="number" step="any" min="0" data-u-qty="' + i + '" placeholder="' + C.escapeHtml(t('qty')) + '" value="' + C.escapeHtml(u.qty) + '"' + (!canEdit ? ' disabled' : '') + ' />' +
-            '<input class="input" style="width:96px;" data-u-unit="' + i + '" placeholder="' + C.escapeHtml(t('unit')) + '" value="' + C.escapeHtml(u.unit || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input tabular" style="width:126px;" type="text" inputmode="decimal" data-u-price="' + i + '" title="' + C.escapeHtml(t('unitPriceMathHint')) + '" placeholder="' + C.escapeHtml(t('unitPriceOpt')) + '" value="' + C.escapeHtml(u.price != null ? String(u.price) : '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input tabular" style="width:82px;" type="text" inputmode="decimal" data-u-qty="' + i + '" title="' + C.escapeHtml(t('unitPriceMathHint')) + '" placeholder="' + C.escapeHtml(t('qty')) + '" value="' + C.escapeHtml(u.qty != null ? String(u.qty) : '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<input class="input" style="width:92px;" data-u-unit="' + i + '" placeholder="' + C.escapeHtml(t('unit')) + '" value="' + C.escapeHtml(u.unit || '') + '"' + (!canEdit ? ' disabled' : '') + ' />' +
+            '<span class="sub-row-subtotal tabular' + (lineCalc ? '' : ' is-empty') + '" data-u-sub="' + i + '">' + C.escapeHtml(subTxt) + '</span>' +
             '<label class="sub-row-inc" title="' + C.escapeHtml(t('includeInTitleHint')) + '">' +
               '<input type="checkbox" data-u-inc="' + i + '"' + (u.includeInTitle ? ' checked' : '') + (!canEdit ? ' disabled' : '') + ' />' +
               '<span>' + C.escapeHtml(t('includeInTitleLabel')) + '</span>' +
@@ -7171,9 +7304,11 @@
             '<button type="button" class="btn btn-xs btn-danger" data-u-del="' + i + '"' + (!canEdit ? ' disabled' : '') + '>✕</button>' +
           '</div>';
         }).join('');
+        const sumUnitsText = t('unitSumLabel').replace('{n}', String(unitTotals.pricedCount)) +
+          (unitTotals.totalQty > unitTotals.pricedCount ? t('unitSumUnitsSuffix').replace('{q}', String(unitTotals.totalQty)) : '');
         const unitSumBannerHtml = autoAmountActive
           ? '<div id="unitSumBanner" class="sub-units-summary tabular">' +
-              '<span>' + C.escapeHtml(t('unitSumLabel').replace('{n}', String(unitTotals.pricedCount))) + '</span>' +
+              '<span>' + C.escapeHtml(sumUnitsText) + '</span>' +
               '<span id="unitSumVal">' + C.formatMoney(unitTotals.total, lang) + ' ' + C.escapeHtml(t('thb')) + '</span>' +
             '</div>'
           : '<div id="unitSumBanner" class="sub-units-summary tabular hidden"><span></span><span id="unitSumVal"></span></div>';
@@ -8018,9 +8153,10 @@
           txForm.category = allowedCats.indexOf(sug.category) !== -1 ? sug.category : (allowedCats[0] || sug.category || '');
           txForm.amount = sug.amount > 0 ? String(sug.amount) : '';
           txForm.units = Array.isArray(sug.units) ? sug.units.map(function (u) {
+            const ep = (u.price !== '' && u.price != null) ? C.evalSafeMath(u.price) : null;
             return {
               label: String(u.label || ''),
-              price: (u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+              price: (ep !== null && ep >= 0) ? String(Math.round(ep * 100) / 100) : '',
               qty: u.qty != null ? String(u.qty) : '',
               unit: String(u.unit || ''),
               includeInTitle: Boolean(u.includeInTitle)
@@ -8161,6 +8297,19 @@
           const titleEl = document.getElementById('txTitle');
           if (titleEl) titleEl.value = txForm.title;
           const totals = C.calcUnitsTotalPrice(txForm.units);
+          sec.querySelectorAll('[data-u-sub]').forEach(function (el) {
+            const idx = Number(el.getAttribute('data-u-sub'));
+            const lc = totals.lines[idx];
+            if (lc) {
+              el.textContent = (lc.hasExplicitQty && lc.qty !== 1)
+                ? (C.formatMoney(lc.unitPrice, langNow).replace(/\.00$/, '') + ' × ' + String(lc.qty) + ' = ' + C.formatMoney(lc.lineTotal, langNow) + ' ' + t('thb'))
+                : ('= ' + C.formatMoney(lc.lineTotal, langNow) + ' ' + t('thb'));
+              el.classList.remove('is-empty');
+            } else {
+              el.textContent = '';
+              el.classList.add('is-empty');
+            }
+          });
           const amtEl = document.getElementById('txAmount');
           const tagEl = document.getElementById('txAmountAutoTag');
           const sumEl = document.getElementById('unitSumBanner');
@@ -8179,7 +8328,10 @@
             if (sumEl) {
               sumEl.classList.remove('hidden');
               const lblSpan = sumEl.querySelector('span');
-              if (lblSpan) lblSpan.textContent = t('unitSumLabel').replace('{n}', String(totals.pricedCount));
+              if (lblSpan) {
+                lblSpan.textContent = t('unitSumLabel').replace('{n}', String(totals.pricedCount)) +
+                  (totals.totalQty > totals.pricedCount ? t('unitSumUnitsSuffix').replace('{q}', String(totals.totalQty)) : '');
+              }
             }
             if (sumValEl) sumValEl.textContent = C.formatMoney(totals.total, langNow) + ' ' + t('thb');
           } else {
@@ -8413,10 +8565,12 @@
             return Object.assign({}, a, { drivePath: C.buildDrivePath(a.name, txForm.date) });
           });
           const savedUnits = txForm.units.map(function (u) {
+            const evalP = (u.price !== '' && u.price != null) ? C.evalSafeMath(u.price) : null;
+            const evalQ = (u.qty !== '' && u.qty != null) ? C.evalSafeMath(u.qty) : null;
             return {
               label: String(u.label || ''),
-              price: (u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
-              qty: (u.qty != null) ? String(u.qty) : '',
+              price: (evalP !== null && evalP >= 0) ? String(Math.round(evalP * 100) / 100) : '',
+              qty: (evalQ !== null && evalQ >= 0) ? String(Math.round(evalQ * 1000) / 1000) : ((u.qty != null) ? String(u.qty) : ''),
               unit: String(u.unit || ''),
               includeInTitle: Boolean(u.includeInTitle)
             };
@@ -8553,9 +8707,10 @@
             else if (act === 'edit') {
               const langNow = state.settings.lang || 'th';
               const unitCopy = (tx.units || []).map(function (u) {
+                const ep = (u && u.price !== '' && u.price != null) ? C.evalSafeMath(u.price) : null;
                 return {
                   label: String((u && u.label) || ''),
-                  price: (u && u.price !== '' && u.price != null && isFinite(Number(u.price))) ? String(u.price) : '',
+                  price: (ep !== null && ep >= 0) ? String(Math.round(ep * 100) / 100) : '',
                   qty: (u && u.qty != null) ? String(u.qty) : '',
                   unit: String((u && u.unit) || ''),
                   includeInTitle: Boolean(u && u.includeInTitle)
