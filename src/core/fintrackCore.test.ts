@@ -1894,3 +1894,81 @@ test('parseDeviceInfo, formatCumulativeDuration, and login history tracking work
   assert.equal(user.totalLoginSeconds, 360);
 });
 
+test('user-action verification planner, self-edit block, general-user block, and last-admin protection work accurately', () => {
+  const groups = C.normalizeRoleGroups([
+    {
+      id: 'hr_manager',
+      nameTh: 'ผู้จัดการบัญชี',
+      nameEn: 'HR Manager',
+      color: '#0D9488',
+      tabs: ['transactions', 'users'],
+      perms: { manageUsers: true }
+    }
+  ]);
+
+  const adminA = { id: 'u1', username: 'userA', role: 'admin', disabled: false, twoFactor: { enabled: false, secret: '' } };
+  const adminA2fa = { ...adminA, twoFactor: { enabled: true, secret: 'JBSWY3DPEHPK3PXP' } };
+  const generalB = { id: 'u2', username: 'userB', role: 'general', disabled: false, twoFactor: null };
+  const toppAdmin = { id: 'u3', username: 'topp.pyy', role: 'admin', disabled: false, twoFactor: null };
+  const toppAdmin2fa = { ...toppAdmin, twoFactor: { enabled: true, secret: 'KRSXG5CTMVRXEZLU' } };
+  const disabledAdmin = { id: 'u4', username: 'oldAdmin', role: 'admin', disabled: true, twoFactor: null };
+  const hrMgr = { id: 'u5', username: 'hrmgr', role: 'hr_manager', disabled: false, twoFactor: null };
+
+  // Step planner: all 4 combinations of Actor 2FA / Target 2FA
+  assert.deepEqual(
+    Array.from(C.buildUserActionVerificationSteps(adminA, toppAdmin)).map((s: any) => s.kind),
+    ['actor_password']
+  );
+  assert.deepEqual(
+    Array.from(C.buildUserActionVerificationSteps(adminA2fa, toppAdmin)).map((s: any) => s.kind),
+    ['actor_password', 'actor_2fa']
+  );
+  assert.deepEqual(
+    Array.from(C.buildUserActionVerificationSteps(adminA, toppAdmin2fa)).map((s: any) => s.kind),
+    ['actor_password', 'target_2fa']
+  );
+  assert.deepEqual(
+    Array.from(C.buildUserActionVerificationSteps(adminA2fa, toppAdmin2fa)).map((s: any) => s.kind),
+    ['actor_password', 'actor_2fa', 'target_2fa']
+  );
+  // Symmetric: topp.pyy -> userA
+  assert.deepEqual(
+    Array.from(C.buildUserActionVerificationSteps(toppAdmin2fa, adminA)).map((s: any) => s.kind),
+    ['actor_password', 'actor_2fa']
+  );
+
+  // Two active admins (disabled admin does NOT count)
+  const twoAdminsList = [adminA, generalB, toppAdmin, disabledAdmin, hrMgr];
+  assert.equal(C.countActiveAdmins(twoAdminsList), 2);
+  assert.equal(C.isActiveAdminUser(disabledAdmin), false);
+  assert.equal(C.isActiveAdminUser(adminA), true);
+
+  // Rule 1 & 2: Admin A and topp.pyy CAN delete/edit/disable/demote each other when 2 active admins exist
+  assert.equal(C.canActorModifyTargetUser(adminA, toppAdmin, twoAdminsList, groups, { action: 'delete' }).ok, true);
+  assert.equal(C.canActorModifyTargetUser(adminA, toppAdmin, twoAdminsList, groups, { action: 'disable' }).ok, true);
+  assert.equal(C.canActorModifyTargetUser(adminA, toppAdmin, twoAdminsList, groups, { action: 'edit', nextRole: 'general' }).ok, true);
+  assert.equal(C.canActorModifyTargetUser(toppAdmin, adminA, twoAdminsList, groups, { action: 'delete' }).ok, true);
+
+  // Rule 3: General user B CANNOT modify anyone
+  assert.deepEqual({ ...C.canActorModifyTargetUser(generalB, adminA, twoAdminsList, groups, { action: 'edit' }) }, { ok: false, reason: 'no_permission' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(generalB, toppAdmin, twoAdminsList, groups, { action: 'delete' }) }, { ok: false, reason: 'no_permission' });
+
+  // Rule 4: NO account can edit/delete/disable/timeout itself (even Admin)
+  assert.deepEqual({ ...C.canActorModifyTargetUser(adminA, adminA, twoAdminsList, groups, { action: 'edit' }) }, { ok: false, reason: 'cannot_modify_self' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(adminA, adminA, twoAdminsList, groups, { action: 'delete' }) }, { ok: false, reason: 'cannot_modify_self' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(adminA, adminA, twoAdminsList, groups, { action: 'disable' }) }, { ok: false, reason: 'cannot_modify_self' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(adminA, adminA, twoAdminsList, groups, { action: 'timeout' }) }, { ok: false, reason: 'cannot_modify_self' });
+
+  // Rule 5: Sole remaining active admin CANNOT be deleted, disabled, or demoted (even by custom manageUsers group)
+  const oneAdminList = [adminA, generalB, disabledAdmin, hrMgr];
+  assert.equal(C.countActiveAdmins(oneAdminList), 1);
+  assert.deepEqual({ ...C.canActorModifyTargetUser(hrMgr, adminA, oneAdminList, groups, { action: 'delete' }) }, { ok: false, reason: 'last_admin' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(hrMgr, adminA, oneAdminList, groups, { action: 'disable' }) }, { ok: false, reason: 'last_admin' });
+  assert.deepEqual({ ...C.canActorModifyTargetUser(hrMgr, adminA, oneAdminList, groups, { action: 'edit', nextRole: 'general' }) }, { ok: false, reason: 'last_admin' });
+  // Editing non-role metadata while keeping role === 'admin' IS allowed for another authorized account
+  assert.equal(C.canActorModifyTargetUser(hrMgr, adminA, oneAdminList, groups, { action: 'edit', nextRole: 'admin' }).ok, true);
+  // Deleting a disabled admin is allowed when 1 active admin still exists
+  assert.equal(C.canActorModifyTargetUser(hrMgr, disabledAdmin, oneAdminList, groups, { action: 'delete' }).ok, true);
+});
+
+

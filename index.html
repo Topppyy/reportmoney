@@ -5653,6 +5653,54 @@
         return resolved.tabs.indexOf(tabId) !== -1;
       }
 
+      function isActiveAdminUser(user) {
+        return Boolean(user && user.disabled !== true && String(user.role || '').toLowerCase() === 'admin');
+      }
+
+      function countActiveAdmins(users) {
+        if (!Array.isArray(users)) return 0;
+        let count = 0;
+        for (let i = 0; i < users.length; i++) {
+          if (isActiveAdminUser(users[i])) count++;
+        }
+        return count;
+      }
+
+      function isUserTwoFactorActive(user) {
+        return Boolean(user && user.twoFactor && user.twoFactor.enabled && user.twoFactor.secret);
+      }
+
+      function buildUserActionVerificationSteps(actor, target) {
+        const steps = [];
+        if (!actor) return steps;
+        steps.push({ kind: 'actor_password', userId: actor.id, username: actor.username || '' });
+        if (isUserTwoFactorActive(actor)) {
+          steps.push({ kind: 'actor_2fa', userId: actor.id, username: actor.username || '' });
+        }
+        if (target && target.id !== actor.id && isUserTwoFactorActive(target)) {
+          steps.push({ kind: 'target_2fa', userId: target.id, username: target.username || '' });
+        }
+        return steps;
+      }
+
+      function canActorModifyTargetUser(actor, target, users, roleGroups, opts) {
+        const cfg = opts || {};
+        const action = String(cfg.action || 'edit');
+        if (!actor || actor.disabled === true) return { ok: false, reason: 'no_actor' };
+        if (!target) return { ok: false, reason: 'no_target' };
+        if (actor.id && target.id && actor.id === target.id) return { ok: false, reason: 'cannot_modify_self' };
+        if (!userHasPermission(actor, 'manageUsers', roleGroups)) return { ok: false, reason: 'no_permission' };
+        if (isActiveAdminUser(target) && countActiveAdmins(users) <= 1) {
+          if (action === 'delete' || action === 'disable') {
+            return { ok: false, reason: 'last_admin' };
+          }
+          if (action === 'edit' && cfg.nextRole !== undefined && String(cfg.nextRole || '').toLowerCase() !== 'admin') {
+            return { ok: false, reason: 'last_admin' };
+          }
+        }
+        return { ok: true };
+      }
+
       // ---- Device Info, Cumulative Duration & Active Session Helpers ----
       function parseDeviceInfo(userAgent, lang) {
         const ua = String(userAgent || '');
@@ -5908,6 +5956,11 @@
         resolveUserPermissions: resolveUserPermissions,
         userHasPermission: userHasPermission,
         userCanAccessTab: userCanAccessTab,
+        isActiveAdminUser: isActiveAdminUser,
+        countActiveAdmins: countActiveAdmins,
+        isUserTwoFactorActive: isUserTwoFactorActive,
+        buildUserActionVerificationSteps: buildUserActionVerificationSteps,
+        canActorModifyTargetUser: canActorModifyTargetUser,
         parseDeviceInfo: parseDeviceInfo,
         formatCumulativeDuration: formatCumulativeDuration,
         appendUserLoginRecord: appendUserLoginRecord,
@@ -13176,11 +13229,255 @@
         return dict[tabId] || tabId;
       }
 
+      function getUserModifyBlockReasonText(reason, isEn) {
+        if (reason === 'cannot_modify_self') {
+          return isEn
+            ? 'You cannot edit, change permissions, disable, or delete your own account. Please ask another authorized account to make this change.'
+            : 'ไม่สามารถแก้ไข เปลี่ยนสิทธิ์ ปิดใช้งาน หรือลบบัญชีของตัวเองได้ กรุณาให้บัญชีอื่นที่มีสิทธิ์ดำเนินการแทน';
+        }
+        if (reason === 'no_permission') {
+          return isEn
+            ? 'Your role does not have permission to manage or modify user accounts.'
+            : 'บทบาทของคุณไม่มีสิทธิ์จัดการ แก้ไข เปลี่ยนสิทธิ์ หรือลบบัญชีผู้ใช้อื่น';
+        }
+        if (reason === 'last_admin') {
+          return isEn
+            ? 'At least 1 active Admin account must remain. You cannot delete, disable, or demote the last active Admin.'
+            : 'ระบบบังคับให้ต้องมีบัญชีผู้ดูแลระบบที่เปิดใช้งานอยู่อย่างน้อย 1 บัญชี ไม่สามารถลบ ปิดใช้งาน หรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้';
+        }
+        return isEn ? 'Action not allowed.' : 'ไม่สามารถดำเนินการนี้ได้';
+      }
+
+      function formatVerificationStepsSummary(steps, isEn) {
+        return (steps || []).map(function (st) {
+          if (st.kind === 'actor_password') return isEn ? ('Your password (' + st.username + ')') : ('รหัสผ่านของคุณ (' + st.username + ')');
+          if (st.kind === 'actor_2fa') return isEn ? ('Your 2FA (' + st.username + ')') : ('รหัส 2FA ของคุณ (' + st.username + ')');
+          return isEn ? ('Target 2FA (' + st.username + ')') : ('รหัส 2FA ของ ' + st.username);
+        }).join(' → ');
+      }
+
+      async function verifyUserSecondFactorCode(user, rawCode, useRecovery, purpose) {
+        if (!user || !C.isUserTwoFactorActive(user)) return false;
+        const raw = String(rawCode || '').trim();
+        if (!raw) return false;
+        if (useRecovery) {
+          const norm = raw.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+          const hashes = Array.isArray(user.twoFactor.recoveryCodeHashes) ? user.twoFactor.recoveryCodeHashes : [];
+          for (let i = 0; i < hashes.length; i++) {
+            if (await C.verifyPassword(norm, { salt: hashes[i].salt, passwordHash: hashes[i].hash })) {
+              hashes.splice(i, 1);
+              pushAudit('AUTH_2FA_RECOVERY_USED', null, { username: user.username, purpose: purpose || 'user_action_verify', remaining: hashes.length });
+              persist();
+              return true;
+            }
+          }
+          return false;
+        }
+        return C.verifyTotpCode(user.twoFactor.secret, raw, Date.now(), 1);
+      }
+
+      function openUserActionVerificationModal(opts) {
+        const cfg = opts || {};
+        const actor = cfg.actor || currentUser();
+        const target = cfg.target;
+        const isEn = state.settings.lang === 'en';
+        const steps = C.buildUserActionVerificationSteps(actor, target);
+        if (!actor || !target || !steps.length) {
+          if (typeof cfg.onCancel === 'function') cfg.onCancel();
+          return;
+        }
+        const actionLabel = cfg.actionLabel || (isEn ? 'Modify account' : 'ดำเนินการกับบัญชี');
+        const danger = Boolean(cfg.danger);
+        let stepIdx = 0;
+        let useRecovery = false;
+        let completed = false;
+        let showPass = false;
+
+        const getStepUser = function (st) {
+          if (st.kind === 'target_2fa') return target;
+          return actor;
+        };
+
+        const getStepChipLabel = function (st, idx) {
+          const num = (idx + 1) + '. ';
+          if (st.kind === 'actor_password') return num + (isEn ? 'Your Password' : 'รหัสผ่านของคุณ');
+          if (st.kind === 'actor_2fa') return num + (isEn ? 'Your 2FA' : '2FA ของคุณ');
+          return num + (isEn ? (target.username + ' 2FA') : ('2FA ของ ' + target.username));
+        };
+
+        const renderStepBody = function () {
+          const st = steps[stepIdx];
+          const isPass = st.kind === 'actor_password';
+          const isTarget2fa = st.kind === 'target_2fa';
+
+          const chips = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px;">' +
+            steps.map(function (s, i) {
+              const done = i < stepIdx;
+              const active = i === stepIdx;
+              const color = done ? '#059669' : (active ? (danger && i === steps.length - 1 ? '#DC2626' : '#2563EB') : 'var(--muted)');
+              const bg = done ? '#05966918' : (active ? (danger && i === steps.length - 1 ? '#DC262618' : '#2563EB18') : 'var(--surface-2)');
+              const bd = done ? '#05966955' : (active ? (danger && i === steps.length - 1 ? '#DC262666' : '#2563EB66') : 'var(--border)');
+              return '<span class="badge-colored" style="color:' + color + ';background:' + bg + ';border-color:' + bd + ';font-size:11.5px;padding:3px 9px;">' +
+                (done ? '✓ ' : '') + C.escapeHtml(getStepChipLabel(s, i)) +
+              '</span>';
+            }).join('') +
+          '</div>';
+
+          const summary = '<div style="padding:10px 12px;border:1px solid ' + (danger ? '#DC262644' : 'var(--border)') + ';border-radius:8px;background:' + (danger ? '#DC26260d' : 'var(--surface-2)') + ';margin-bottom:12px;font-size:12.5px;line-height:1.55;">' +
+            '<div><strong>' + C.escapeHtml(isEn ? 'Action:' : 'รายการ:') + '</strong> <span style="' + (danger ? 'color:#DC2626;font-weight:700;' : 'font-weight:600;') + '">' + C.escapeHtml(actionLabel) + '</span></div>' +
+            '<div><strong>' + C.escapeHtml(isEn ? 'Actor:' : 'ผู้ดำเนินการ:') + '</strong> ' + C.escapeHtml((actor.displayName || actor.username) + ' (' + actor.username + ')') + '</div>' +
+            '<div><strong>' + C.escapeHtml(isEn ? 'Target:' : 'บัญชีเป้าหมาย:') + '</strong> ' + C.escapeHtml((target.displayName || target.username) + ' (' + target.username + ')') + '</div>' +
+          '</div>';
+
+          let banner = '';
+          let inputHtml = '';
+          if (isPass) {
+            banner = '<p class="panel-desc" style="margin:0 0 10px 0;">' + C.escapeHtml(isEn
+              ? ('Step ' + (stepIdx + 1) + ' of ' + steps.length + ': Enter your own password ("' + actor.username + '") to authorize this action on "' + target.username + '".')
+              : ('ขั้นตอนที่ ' + (stepIdx + 1) + '/' + steps.length + ': กรอกรหัสผ่านของคุณ (' + actor.username + ') เพื่อยืนยันสิทธิ์ในการดำเนินการกับบัญชี ' + target.username)) + '</p>';
+            inputHtml = '<label class="label" for="uavInput">' + C.escapeHtml(isEn ? ('Password for ' + actor.username) : ('รหัสผ่านของ ' + actor.username)) + '</label>' +
+              '<div class="row" style="flex-wrap:nowrap;">' +
+                '<input id="uavInput" class="input" type="' + (showPass ? 'text' : 'password') + '" autocomplete="current-password" />' +
+                '<button type="button" class="btn btn-sm" id="uavToggleShow">' + C.escapeHtml(showPass ? t('hideKey') : t('showKey')) + '</button>' +
+              '</div>';
+          } else {
+            banner = '<div class="warn-banner" style="margin-bottom:10px;">' + C.escapeHtml(isTarget2fa
+              ? (isEn
+                ? ('Step ' + (stepIdx + 1) + ' of ' + steps.length + ': Target account "' + target.username + '" has 2FA enabled. Enter the 6-digit Authenticator code (or recovery code) from "' + target.username + '" to confirm.')
+                : ('ขั้นตอนที่ ' + (stepIdx + 1) + '/' + steps.length + ': บัญชีเป้าหมาย "' + target.username + '" เปิดใช้งาน 2FA อยู่ กรุณากรอกรหัส 2FA ของ "' + target.username + '" เพื่อยืนยันซ้ำในขั้นตอนสุดท้าย'))
+              : (isEn
+                ? ('Step ' + (stepIdx + 1) + ' of ' + steps.length + ': Your account "' + actor.username + '" has 2FA enabled. Enter your 6-digit Authenticator code (or recovery code) to continue.')
+                : ('ขั้นตอนที่ ' + (stepIdx + 1) + '/' + steps.length + ': บัญชีของคุณ "' + actor.username + '" เปิดใช้งาน 2FA อยู่ กรุณากรอกรหัส 2FA ของคุณเพื่อไปขั้นตอนถัดไป'))) + '</div>';
+            inputHtml = '<label class="label" for="uavInput">' + C.escapeHtml(
+                (useRecovery ? t('twofaRecoveryLabel') : t('twofaCodeLabel')) + ' (' + (isTarget2fa ? target.username : actor.username) + ')'
+              ) + '</label>' +
+              '<input id="uavInput" class="input tabular" type="text" inputmode="' + (useRecovery ? 'text' : 'numeric') + '" autocomplete="one-time-code" placeholder="' + (useRecovery ? 'ABCD-EFGH' : '000000') + '" style="text-align:center;font-size:18px;letter-spacing:0.2em;" />' +
+              '<div style="margin-top:8px;text-align:right;"><button type="button" class="link-btn" id="uavToggleRec">' + C.escapeHtml(useRecovery ? t('twofaUseTotp') : t('twofaUseRecovery')) + '</button></div>';
+          }
+
+          return chips + summary + banner + '<div id="uavErr" class="form-error hidden" role="alert" style="margin-bottom:10px;"></div>' + inputHtml;
+        };
+
+        const renderStepFoot = function () {
+          const isLast = stepIdx === steps.length - 1;
+          const btnCls = (isLast && danger) ? 'btn btn-danger' : 'btn btn-primary';
+          const btnText = isLast
+            ? (cfg.confirmLabel || (danger ? (isEn ? 'Confirm Action' : 'ยืนยันดำเนินการ') : (isEn ? 'Verify & Save' : 'ยืนยันและบันทึก')))
+            : (isEn ? 'Verify & Next' : 'ยืนยันและไปขั้นถัดไป');
+          return '<button type="button" class="btn" id="uavCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
+            '<button type="button" class="' + btnCls + '" id="uavNext">' + C.escapeHtml(btnText) + '</button>';
+        };
+
+        const onModalClosed = function () {
+          if (!completed && typeof cfg.onCancel === 'function') {
+            cfg.onCancel();
+          }
+        };
+
+        const bindStep = function () {
+          const mb = document.getElementById('modalBody');
+          const mf = document.getElementById('modalFoot');
+          const inp = document.getElementById('uavInput');
+          const errEl = document.getElementById('uavErr');
+          const nextBtn = document.getElementById('uavNext');
+          const cancelBtn = document.getElementById('uavCancel');
+          if (cancelBtn) cancelBtn.onclick = closeModal;
+          const showBtn = document.getElementById('uavToggleShow');
+          if (showBtn && inp) {
+            showBtn.onclick = function () {
+              showPass = !showPass;
+              inp.type = showPass ? 'text' : 'password';
+              showBtn.textContent = showPass ? t('hideKey') : t('showKey');
+            };
+          }
+          const recBtn = document.getElementById('uavToggleRec');
+          if (recBtn) {
+            recBtn.onclick = function () {
+              useRecovery = !useRecovery;
+              mb.innerHTML = renderStepBody();
+              mf.innerHTML = renderStepFoot();
+              bindStep();
+            };
+          }
+          const submitStep = async function () {
+            const st = steps[stepIdx];
+            const val = (inp && inp.value) || '';
+            errEl.classList.add('hidden');
+            if (!val.trim()) {
+              errEl.textContent = st.kind === 'actor_password'
+                ? (isEn ? 'Please enter your password.' : 'กรุณากรอกรหัสผ่านของคุณ')
+                : t('twofaErrInvalid');
+              errEl.classList.remove('hidden');
+              return;
+            }
+            nextBtn.disabled = true;
+            let ok = false;
+            try {
+              if (st.kind === 'actor_password') {
+                ok = await C.verifyPassword(val, actor);
+              } else {
+                ok = await verifyUserSecondFactorCode(getStepUser(st), val, useRecovery, cfg.auditPurpose || 'user_action_verify');
+              }
+            } finally {
+              if (document.body.contains(nextBtn)) nextBtn.disabled = false;
+            }
+            if (!ok) {
+              errEl.textContent = st.kind === 'actor_password'
+                ? (isEn ? 'Incorrect password for your account.' : 'รหัสผ่านของคุณไม่ถูกต้อง')
+                : (st.kind === 'target_2fa'
+                    ? (isEn ? ('Invalid 2FA code for "' + target.username + '".') : ('รหัส 2FA ของบัญชี "' + target.username + '" ไม่ถูกต้อง'))
+                    : (isEn ? ('Invalid 2FA code for your account "' + actor.username + '".') : ('รหัส 2FA ของคุณไม่ถูกต้อง')));
+              errEl.classList.remove('hidden');
+              if (inp) { inp.select(); inp.focus(); }
+              return;
+            }
+            if (stepIdx < steps.length - 1) {
+              stepIdx++;
+              useRecovery = false;
+              showPass = false;
+              mb.innerHTML = renderStepBody();
+              mf.innerHTML = renderStepFoot();
+              bindStep();
+              return;
+            }
+            completed = true;
+            modalCleanupFn = null;
+            closeModal();
+            if (typeof cfg.onVerified === 'function') {
+              cfg.onVerified({
+                stepsCompleted: steps.map(function (s) { return s.kind; }),
+                actorUsername: actor.username,
+                targetUsername: target.username
+              });
+            }
+          };
+          if (nextBtn) nextBtn.onclick = submitStep;
+          if (inp) {
+            inp.addEventListener('keydown', function (ev) {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                submitStep();
+              }
+            });
+            setTimeout(function () { inp.focus(); }, 30);
+          }
+        };
+
+        openModal(
+          cfg.title || (isEn ? ('Security Verification: ' + target.username) : ('ยืนยันความปลอดภัย: ' + target.username)),
+          renderStepBody(),
+          renderStepFoot(),
+          false,
+          onModalClosed
+        );
+        bindStep();
+      }
+
       function openChangePasswordModal(targetUser, opts) {
         if (!targetUser) return;
         const cfg = opts || {};
         const isEn = state.settings.lang === 'en';
-        const has2fa = Boolean(targetUser.twoFactor && targetUser.twoFactor.enabled && targetUser.twoFactor.secret);
+        const has2fa = !cfg.skipTarget2faGate && C.isUserTwoFactorActive(targetUser);
         const pol = getPasswordPolicy();
         let gatePassed = !has2fa;
         let useRecovery = false;
@@ -13361,8 +13658,16 @@
         if (!user) return;
         const lang = state.settings.lang;
         const isEn = lang === 'en';
+        const me = currentUser();
         const groups = getRoleGroups();
+        const permCheck = C.canActorModifyTargetUser(me, user, state.users, groups, { action: 'edit' });
+        if (!permCheck.ok) {
+          toast(getUserModifyBlockReasonText(permCheck.reason, isEn), 'error');
+          return;
+        }
         const isTargetAdmin = String(user.role || '').toLowerCase() === 'admin';
+        const isLastActiveAdmin = C.isActiveAdminUser(user) && C.countActiveAdmins(state.users) <= 1;
+        const reqSteps = C.buildUserActionVerificationSteps(me, user);
         const body =
           '<form id="euForm" class="form-grid">' +
             '<div class="col-6"><label class="label">' + C.escapeHtml(t('displayName')) + '</label><input id="euDisplay" class="input" value="' + C.escapeHtml(user.displayName || '') + '" required /></div>' +
@@ -13371,11 +13676,13 @@
             '<div class="col-4"><label class="label">' + C.escapeHtml(isEn ? 'Phone' : 'เบอร์โทรศัพท์') + '</label><input id="euPhone" type="tel" class="input tabular" value="' + C.escapeHtml(user.phone || '') + '" /></div>' +
             '<div class="col-4"><label class="label">Email</label><input id="euEmail" type="email" class="input" value="' + C.escapeHtml(user.email || '') + '" /></div>' +
             '<div class="col-6"><label class="label">' + C.escapeHtml(isEn ? 'Permission Group / Role' : 'กลุ่มสิทธิ์ / บทบาท') + '</label>' +
-              '<select id="euRole" class="select">' +
+              '<select id="euRole" class="select"' + (isLastActiveAdmin ? ' disabled' : '') + '>' +
                 groups.map(function (g) {
                   return '<option value="' + C.escapeHtml(g.id) + '"' + (String(user.role).toLowerCase() === g.id ? ' selected' : '') + '>' + C.escapeHtml(isEn ? g.nameEn : g.nameTh) + '</option>';
                 }).join('') +
-              '</select></div>' +
+              '</select>' +
+              (isLastActiveAdmin ? '<div class="meta-line" style="margin-top:4px;color:#DC2626;">' + C.escapeHtml(isEn ? 'Cannot change role: at least 1 active Admin is required.' : 'ไม่สามารถเปลี่ยนกลุ่มสิทธิ์ได้ เพราะต้องมีผู้ดูแลระบบที่เปิดใช้งานอย่างน้อย 1 บัญชี') + '</div>' : '') +
+            '</div>' +
             '<div class="col-6"><label class="label">' + C.escapeHtml(t('sessionTimeoutLabel')) + '</label>' +
               '<select id="euTimeout" class="select">' +
                 SESSION_TIMEOUT_OPTIONS.map(function (m) {
@@ -13401,33 +13708,78 @@
                   '</div>' +
                 '</div>'
               : '') +
+            '<div class="col-12"><div class="meta-line" style="margin:0;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;background:var(--surface-2);">🔒 ' +
+              C.escapeHtml((isEn ? 'Saving requires verification: ' : 'เมื่อกดบันทึกจะต้องยืนยันตามลำดับ: ') + formatVerificationStepsSummary(reqSteps, isEn)) +
+            '</div></div>' +
           '</form>';
         const foot = '<button type="button" class="btn" id="euCancel">' + C.escapeHtml(t('cancel')) + '</button>' +
-          '<button type="button" class="btn btn-primary" id="euSave">' + C.escapeHtml(isEn ? 'Save Changes' : 'บันทึกข้อมูล') + '</button>';
+          '<button type="button" class="btn btn-primary" id="euSave">' + C.escapeHtml(isEn ? 'Next: Verify & Save' : 'ถัดไป: ยืนยันและบันทึก') + '</button>';
         openModal((isEn ? 'Edit User: ' : 'แก้ไขบัญชีผู้ใช้: ') + user.username, body, foot, true);
         document.getElementById('euCancel').onclick = closeModal;
         document.getElementById('euSave').onclick = function () {
-          user.displayName = document.getElementById('euDisplay').value.trim() || user.username;
-          user.nickname = document.getElementById('euNickname').value.trim();
-          user.birthDate = document.getElementById('euBirth').value || '';
-          user.phone = document.getElementById('euPhone').value.trim();
-          user.email = document.getElementById('euEmail').value.trim();
-          user.notes = document.getElementById('euNotes').value.trim();
-          user.role = document.getElementById('euRole').value || 'viewer';
-          user.sessionTimeoutMinutes = Number(document.getElementById('euTimeout').value || 0);
-          const ovMap = {};
-          document.querySelectorAll('[data-eu-ov]').forEach(function (sel) {
-            const k = sel.getAttribute('data-eu-ov');
-            if (sel.value === 'allow') ovMap[k] = true;
-            else if (sel.value === 'deny') ovMap[k] = false;
+          const nextRole = isLastActiveAdmin ? user.role : (document.getElementById('euRole').value || 'viewer');
+          const saveCheck = C.canActorModifyTargetUser(me, user, state.users, getRoleGroups(), { action: 'edit', nextRole: nextRole });
+          if (!saveCheck.ok) {
+            toast(getUserModifyBlockReasonText(saveCheck.reason, isEn), 'error');
+            return;
+          }
+          const draft = {
+            displayName: document.getElementById('euDisplay').value.trim() || user.username,
+            nickname: document.getElementById('euNickname').value.trim(),
+            birthDate: document.getElementById('euBirth').value || '',
+            phone: document.getElementById('euPhone').value.trim(),
+            email: document.getElementById('euEmail').value.trim(),
+            notes: document.getElementById('euNotes').value.trim(),
+            role: nextRole,
+            sessionTimeoutMinutes: Number(document.getElementById('euTimeout').value || 0),
+            permOverrides: (function () {
+              if (String(nextRole || '').toLowerCase() === 'admin') return null;
+              const ovMap = {};
+              document.querySelectorAll('[data-eu-ov]').forEach(function (sel) {
+                const k = sel.getAttribute('data-eu-ov');
+                if (sel.value === 'allow') ovMap[k] = true;
+                else if (sel.value === 'deny') ovMap[k] = false;
+              });
+              return Object.keys(ovMap).length ? ovMap : null;
+            })()
+          };
+          const roleChanged = String(user.role || '').toLowerCase() !== String(draft.role || '').toLowerCase();
+          openUserActionVerificationModal({
+            actor: me,
+            target: user,
+            title: isEn ? ('Verify Edit: ' + user.username) : ('ยืนยันการแก้ไขบัญชี: ' + user.username),
+            actionLabel: roleChanged
+              ? (isEn ? ('Update account info & role (' + user.role + ' → ' + draft.role + ')') : ('แก้ไขข้อมูลและเปลี่ยนสิทธิ์ (' + user.role + ' → ' + draft.role + ')'))
+              : (isEn ? 'Update account info & permissions' : 'แก้ไขข้อมูลและสิทธิ์บัญชี'),
+            confirmLabel: isEn ? 'Confirm & Save' : 'ยืนยันและบันทึกข้อมูล',
+            auditPurpose: 'user_edit',
+            onVerified: function (vInfo) {
+              const before = { username: user.username, displayName: user.displayName, role: user.role, sessionTimeoutMinutes: user.sessionTimeoutMinutes };
+              user.displayName = draft.displayName;
+              user.nickname = draft.nickname;
+              user.birthDate = draft.birthDate;
+              user.phone = draft.phone;
+              user.email = draft.email;
+              user.notes = draft.notes;
+              user.role = draft.role;
+              user.sessionTimeoutMinutes = draft.sessionTimeoutMinutes;
+              user.permOverrides = draft.permOverrides;
+              pushAudit('USER_UPDATE', before, {
+                username: user.username,
+                role: user.role,
+                disabled: Boolean(user.disabled),
+                verifiedBy: vInfo.actorUsername,
+                verificationSteps: vInfo.stepsCompleted
+              });
+              persist();
+              renderChrome();
+              renderUsersTab();
+              toast(isEn ? 'User updated' : 'อัปเดตข้อมูลบัญชีแล้ว', 'success');
+            },
+            onCancel: function () {
+              toast(isEn ? 'Edit cancelled' : 'ยกเลิกการแก้ไขบัญชีแล้ว', 'info');
+            }
           });
-          user.permOverrides = Object.keys(ovMap).length ? ovMap : null;
-          pushAudit('USER_UPDATE', null, { username: user.username, role: user.role, disabled: Boolean(user.disabled) });
-          persist();
-          closeModal();
-          renderChrome();
-          renderUsersTab();
-          toast(isEn ? 'User updated' : 'อัปเดตข้อมูลบัญชีแล้ว', 'success');
         };
       }
 
@@ -13800,7 +14152,7 @@
               ? '<label class="row" style="gap:6px;cursor:pointer;flex-wrap:nowrap;align-items:center;"><input type="checkbox" style="flex:0 0 auto;" data-udis="' + C.escapeHtml(u.id) + '"' + (!u.disabled ? ' checked' : '') + ' /><span>' + C.escapeHtml(u.disabled ? (isEn ? 'Disabled' : 'ปิดใช้งาน') : (isEn ? 'Active' : 'เปิดใช้งาน')) + '</span></label>'
               : ('<span class="badge-colored" style="color:' + (u.disabled ? '#DC2626' : '#059669') + ';border-color:' + (u.disabled ? '#DC262644' : '#05966944') + ';background:' + (u.disabled ? '#DC262616' : '#05966916') + ';">' + C.escapeHtml(u.disabled ? (isEn ? 'Disabled' : 'ปิดใช้งาน') : (isEn ? 'Active' : 'เปิดใช้งาน')) + '</span>')) +
           '</td>');
-          if (hasCol('sessionTimeout')) cells.push('<td><select class="select" style="width:auto;min-width:140px;padding:4px 8px;font-size:12px;" data-utimeout="' + C.escapeHtml(u.id) + '"' + (!canManage && !isSelf ? ' disabled' : '') + '>' + timeoutOpts + '</select></td>');
+          if (hasCol('sessionTimeout')) cells.push('<td><select class="select" style="width:auto;min-width:140px;padding:4px 8px;font-size:12px;" data-utimeout="' + C.escapeHtml(u.id) + '"' + (!canManage || isSelf ? ' disabled' : '') + (isSelf ? ' title="' + C.escapeHtml(isEn ? 'Another authorized account must modify your account.' : 'ต้องให้บัญชีอื่นที่มีสิทธิ์เป็นผู้เปลี่ยนแปลง') + '"' : '') + '>' + timeoutOpts + '</select></td>');
           if (hasCol('twoFactor')) cells.push('<td style="white-space:nowrap;">' + twofaBadge + twofaBtn + '</td>');
           if (hasCol('passwordStatus')) cells.push('<td style="white-space:nowrap;">' + pwBadge + '</td>');
           if (hasCol('createdAt')) cells.push('<td class="tabular">' + (u.createdAt ? renderFormattedDateTimeHtml(u.createdAt, 'audit') : '-') + '</td>');
@@ -13808,8 +14160,8 @@
           if (hasCol('loginCount')) cells.push('<td class="tabular"><button type="button" class="link-btn" data-uhist="' + C.escapeHtml(u.id) + '">' + lCount + ' ' + C.escapeHtml(isEn ? 'times' : 'ครั้ง') + '</button></td>');
           if (hasCol('lastLogin')) cells.push('<td class="tabular">' + (u.lastLogin ? renderFormattedDateTimeHtml(u.lastLogin, 'audit') : '-') + '</td>');
           if (hasCol('actions')) cells.push('<td class="no-print" style="white-space:nowrap;"><div class="row" style="gap:8px;">' +
-            (canManage ? '<button type="button" class="link-btn" data-uedit="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(t('edit')) + '</button>' : '') +
-            ((canManage || (isSelf && canSelfChPass)) ? '<button type="button" class="link-btn" data-uchpass="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(isEn ? 'Password' : 'เปลี่ยนรหัส') + '</button>' : '') +
+            (canManage && !isSelf ? '<button type="button" class="link-btn" data-uedit="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(t('edit')) + '</button>' : '') +
+            (((canManage && !isSelf) || (isSelf && canSelfChPass)) ? '<button type="button" class="link-btn" data-uchpass="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(isEn ? 'Password' : 'เปลี่ยนรหัส') + '</button>' : '') +
             (canManage && !isSelf ? '<button type="button" class="link-btn danger" data-udel="' + C.escapeHtml(u.id) + '">' + C.escapeHtml(t('del')) + '</button>' : '') +
           '</div></td>');
           return '<tr>' + cells.join('') + '</tr>';
@@ -13849,6 +14201,11 @@
           '</div>' +
           '<div class="panel">' +
             '<div class="panel-head">' + roleLegend + renderColPicker('users') + '</div>' +
+            '<div class="meta-line" style="margin:0 0 10px 0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);line-height:1.5;">🔒 ' +
+              C.escapeHtml(isEn
+                ? 'Security rules: Accounts cannot edit, change permissions, disable, or delete themselves · Modifying/deleting another account requires your password + your 2FA (if enabled) + target\'s 2FA (if enabled) · At least 1 active Admin account is always required.'
+                : 'ข้อกำหนดความปลอดภัย: แต่ละบัญชีไม่สามารถแก้ไข เปลี่ยนสิทธิ์ ปิดใช้งาน หรือลบบัญชีของตัวเองได้ · การแก้ไขหรือลบบัญชีอื่นต้องยืนยันด้วยรหัสผ่านของคุณ + 2FA ของคุณ (ถ้าเปิด) + 2FA ของบัญชีเป้าหมาย (ถ้าเปิด) · ต้องมีบัญชีผู้ดูแลระบบที่เปิดใช้งานอยู่อย่างน้อย 1 บัญชีเสมอ') +
+            '</div>' +
             '<div class="table-wrap"><table><thead><tr>' + headCols + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             renderPager('users', pInfo) +
           '</div>';
@@ -13905,11 +14262,36 @@
             const u = state.users.find(function (x) { return x.id === sel.getAttribute('data-utimeout'); });
             if (!u) return;
             const before = Number(u.sessionTimeoutMinutes || 0);
-            u.sessionTimeoutMinutes = Number(sel.value || 0);
-            pushAudit('USER_TIMEOUT_UPDATE', { username: u.username, sessionTimeoutMinutes: before }, { username: u.username, sessionTimeoutMinutes: u.sessionTimeoutMinutes });
-            persist();
-            updateClocksAndSession();
-            toast((isEn ? 'Timeout updated for ' : 'อัปเดตเวลาออกจากระบบสำหรับ ') + u.username, 'success');
+            const nextVal = Number(sel.value || 0);
+            sel.value = String(before);
+            const check = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: 'timeout' });
+            if (!check.ok) {
+              toast(getUserModifyBlockReasonText(check.reason, isEn), 'error');
+              return;
+            }
+            openUserActionVerificationModal({
+              actor: me,
+              target: u,
+              title: isEn ? ('Verify Timeout Change: ' + u.username) : ('ยืนยันเปลี่ยนเวลาออกจากระบบ: ' + u.username),
+              actionLabel: isEn
+                ? ('Change auto-logout (' + formatTimeoutLabel(before, lang) + ' → ' + formatTimeoutLabel(nextVal, lang) + ')')
+                : ('เปลี่ยนเวลาออกจากระบบอัตโนมัติ (' + formatTimeoutLabel(before, lang) + ' → ' + formatTimeoutLabel(nextVal, lang) + ')'),
+              confirmLabel: isEn ? 'Confirm Change' : 'ยืนยันการเปลี่ยน',
+              auditPurpose: 'user_timeout_update',
+              onVerified: function (vInfo) {
+                u.sessionTimeoutMinutes = nextVal;
+                pushAudit('USER_TIMEOUT_UPDATE', { username: u.username, sessionTimeoutMinutes: before }, {
+                  username: u.username,
+                  sessionTimeoutMinutes: u.sessionTimeoutMinutes,
+                  verifiedBy: vInfo.actorUsername,
+                  verificationSteps: vInfo.stepsCompleted
+                });
+                persist();
+                updateClocksAndSession();
+                renderUsersTab();
+                toast((isEn ? 'Timeout updated for ' : 'อัปเดตเวลาออกจากระบบสำหรับ ') + u.username, 'success');
+              }
+            });
           };
         });
         const revokeAllSessionsForUser = function (targetUserId) {
@@ -13939,12 +14321,39 @@
           chk.onchange = function () {
             const u = state.users.find(function (x) { return x.id === chk.getAttribute('data-udis'); });
             if (!u) return;
-            u.disabled = !chk.checked;
-            if (u.disabled) revokeAllSessionsForUser(u.id);
-            pushAudit('USER_STATUS_UPDATE', null, { username: u.username, disabled: u.disabled });
-            persist();
-            renderUsersTab();
-            toast(u.username + ': ' + (u.disabled ? (isEn ? 'Disabled (active sessions revoked)' : 'ปิดใช้งานบัญชีและเตะเซสชันออนไลน์แล้ว') : (isEn ? 'Enabled' : 'เปิดใช้งานบัญชีแล้ว')), 'success');
+            const nextDisabled = !chk.checked;
+            chk.checked = !u.disabled;
+            const check = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: nextDisabled ? 'disable' : 'enable' });
+            if (!check.ok) {
+              toast(getUserModifyBlockReasonText(check.reason, isEn), 'error');
+              return;
+            }
+            openUserActionVerificationModal({
+              actor: me,
+              target: u,
+              danger: nextDisabled,
+              title: nextDisabled
+                ? (isEn ? ('Verify Disable Account: ' + u.username) : ('ยืนยันปิดใช้งานบัญชี: ' + u.username))
+                : (isEn ? ('Verify Enable Account: ' + u.username) : ('ยืนยันเปิดใช้งานบัญชี: ' + u.username)),
+              actionLabel: nextDisabled
+                ? (isEn ? 'Disable account & revoke online sessions' : 'ปิดใช้งานบัญชีและเตะเซสชันออนไลน์')
+                : (isEn ? 'Enable account' : 'เปิดใช้งานบัญชี'),
+              confirmLabel: nextDisabled ? (isEn ? 'Confirm Disable' : 'ยืนยันปิดใช้งาน') : (isEn ? 'Confirm Enable' : 'ยืนยันเปิดใช้งาน'),
+              auditPurpose: nextDisabled ? 'user_disable' : 'user_enable',
+              onVerified: function (vInfo) {
+                u.disabled = nextDisabled;
+                if (u.disabled) revokeAllSessionsForUser(u.id);
+                pushAudit('USER_STATUS_UPDATE', null, {
+                  username: u.username,
+                  disabled: u.disabled,
+                  verifiedBy: vInfo.actorUsername,
+                  verificationSteps: vInfo.stepsCompleted
+                });
+                persist();
+                renderUsersTab();
+                toast(u.username + ': ' + (u.disabled ? (isEn ? 'Disabled (active sessions revoked)' : 'ปิดใช้งานบัญชีและเตะเซสชันออนไลน์แล้ว') : (isEn ? 'Enabled' : 'เปิดใช้งานบัญชีแล้ว')), 'success');
+              }
+            });
           };
         });
         sec.querySelectorAll('[data-uedit]').forEach(function (btn) {
@@ -13956,7 +14365,28 @@
         sec.querySelectorAll('[data-uchpass]').forEach(function (btn) {
           btn.onclick = function () {
             const u = state.users.find(function (x) { return x.id === btn.getAttribute('data-uchpass'); });
-            if (u) openChangePasswordModal(u, { isSelf: Boolean(me && me.id === u.id) });
+            if (!u) return;
+            const isSelfTarget = Boolean(me && me.id === u.id);
+            if (isSelfTarget) {
+              openChangePasswordModal(u, { isSelf: true });
+              return;
+            }
+            const check = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: 'password' });
+            if (!check.ok) {
+              toast(getUserModifyBlockReasonText(check.reason, isEn), 'error');
+              return;
+            }
+            openUserActionVerificationModal({
+              actor: me,
+              target: u,
+              title: isEn ? ('Verify Password Change: ' + u.username) : ('ยืนยันเปลี่ยนรหัสผ่านบัญชี: ' + u.username),
+              actionLabel: isEn ? 'Change account password' : 'เปลี่ยนรหัสผ่านบัญชีผู้ใช้',
+              confirmLabel: isEn ? 'Continue to New Password' : 'ยืนยันและไปตั้งรหัสผ่านใหม่',
+              auditPurpose: 'user_password_change',
+              onVerified: function () {
+                openChangePasswordModal(u, { isSelf: false, skipTarget2faGate: true });
+              }
+            });
           };
         });
         sec.querySelectorAll('[data-uhist]').forEach(function (btn) {
@@ -13969,12 +14399,35 @@
           btn.onclick = function () {
             const u = state.users.find(function (x) { return x.id === btn.getAttribute('data-udel'); });
             if (!u) return;
-            confirmDialog((isEn ? 'Delete user "' : 'ต้องการลบบัญชีผู้ใช้ "') + u.username + '"?', function () {
-              revokeAllSessionsForUser(u.id);
-              state.users = state.users.filter(function (x) { return x.id !== u.id; });
-              pushAudit('USER_DELETE', { username: u.username, role: u.role }, null);
-              persist();
-              renderUsersTab();
+            const check = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: 'delete' });
+            if (!check.ok) {
+              toast(getUserModifyBlockReasonText(check.reason, isEn), 'error');
+              return;
+            }
+            openUserActionVerificationModal({
+              actor: me,
+              target: u,
+              danger: true,
+              title: isEn ? ('Verify Delete Account: ' + u.username) : ('ยืนยันการลบบัญชีผู้ใช้: ' + u.username),
+              actionLabel: isEn ? ('Permanently delete user "' + u.username + '"') : ('ลบบัญชีผู้ใช้ "' + u.username + '" ถาวร'),
+              confirmLabel: isEn ? 'Confirm & Delete Account' : 'ยืนยันและลบบัญชี',
+              auditPurpose: 'user_delete',
+              onVerified: function (vInfo) {
+                const delCheck = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: 'delete' });
+                if (!delCheck.ok) {
+                  toast(getUserModifyBlockReasonText(delCheck.reason, isEn), 'error');
+                  return;
+                }
+                revokeAllSessionsForUser(u.id);
+                state.users = state.users.filter(function (x) { return x.id !== u.id; });
+                pushAudit('USER_DELETE', { username: u.username, role: u.role }, {
+                  verifiedBy: vInfo.actorUsername,
+                  verificationSteps: vInfo.stepsCompleted
+                });
+                persist();
+                renderUsersTab();
+                toast((isEn ? 'Deleted user: ' : 'ลบบัญชีผู้ใช้แล้ว: ') + u.username, 'success');
+              }
             });
           };
         });
@@ -13982,8 +14435,40 @@
           btn.onclick = function () {
             const u = state.users.find(function (x) { return x.id === btn.getAttribute('data-u2fa'); });
             if (!u) return;
-            if (u.twoFactor && u.twoFactor.enabled && u.twoFactor.secret) open2FAManageModal(u);
-            else open2FASetupModal(u);
+            const isSelfTarget = Boolean(me && me.id === u.id);
+            if (C.isUserTwoFactorActive(u)) {
+              if (isSelfTarget) {
+                open2FAManageModal(u);
+                return;
+              }
+              const check = C.canActorModifyTargetUser(me, u, state.users, getRoleGroups(), { action: 'disable_2fa' });
+              if (!check.ok) {
+                toast(getUserModifyBlockReasonText(check.reason, isEn), 'error');
+                return;
+              }
+              openUserActionVerificationModal({
+                actor: me,
+                target: u,
+                danger: true,
+                title: isEn ? ('Verify Disable 2FA: ' + u.username) : ('ยืนยันปิด 2FA สำหรับบัญชี: ' + u.username),
+                actionLabel: isEn ? ('Disable 2FA for "' + u.username + '"') : ('ปิดใช้งาน 2FA ของบัญชี "' + u.username + '"'),
+                confirmLabel: isEn ? 'Confirm & Disable 2FA' : 'ยืนยันปิดใช้งาน 2FA',
+                auditPurpose: 'user_disable_2fa',
+                onVerified: function (vInfo) {
+                  u.twoFactor = null;
+                  pushAudit('AUTH_2FA_DISABLE', null, {
+                    username: u.username,
+                    verifiedBy: vInfo.actorUsername,
+                    verificationSteps: vInfo.stepsCompleted
+                  });
+                  persist();
+                  renderUsersTab();
+                  toast(isEn ? '2FA disabled' : 'ปิดใช้งาน 2FA แล้ว', 'success');
+                }
+              });
+            } else {
+              open2FASetupModal(u);
+            }
           };
         });
         bindPager(sec, function (upd) {
