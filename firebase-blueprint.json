@@ -291,6 +291,126 @@
         }
       },
       "required": ["ownerId", "exportedAt", "format", "source", "protected", "itemCount", "createdAt", "updatedAt"]
+    },
+    "SavedPlace": {
+      "title": "SavedPlace",
+      "description": "User-managed Google Maps saved place entry organized by named list (synced across devices via Firestore and Drive).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "mapsUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "listId", "name", "lat", "lng", "createdAt", "updatedAt"]
+    },
+    "ActiveSession": {
+      "title": "ActiveSession",
+      "description": "Realtime active or recent login session record for an app user account (device, OS, browser, IP, timestamps, force-logout flag).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "offline", "revoked"]
+        },
+        "ip": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "deviceType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "os": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "browser": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "deviceLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "loginAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "logoutAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "userId", "username", "status", "loginAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -309,6 +429,14 @@
     "/workspaces/{ownerUid}/exportHistory/{histId}": {
       "schema": { "$ref": "#/entities/ExportHistoryEntry" },
       "description": "Export history audit records."
+    },
+    "/workspaces/{ownerUid}/savedPlaces/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedPlace" },
+      "description": "Saved map places organized into user-defined lists."
+    },
+    "/workspaces/{ownerUid}/activeSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ActiveSession" },
+      "description": "Realtime login session tracking per device/browser."
     }
   }
 }

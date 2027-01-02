@@ -150,6 +150,56 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSavedPlace(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.listId is string
+        && data.listId.size() >= 1
+        && data.listId.size() <= 128
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 300
+        && isOptionalStr(data, 'note', 1000)
+        && data.lat is number
+        && data.lat >= -90
+        && data.lat <= 90
+        && data.lng is number
+        && data.lng >= -180
+        && data.lng <= 180
+        && isOptionalStr(data, 'mapsUrl', 1000)
+        && isOptionalStr(data, 'source', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActiveSession(data, ownerUid) {
+      return data.ownerId is string
+        && data.ownerId == ownerUid
+        && data.ownerId == request.auth.uid
+        && data.userId is string
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.username is string
+        && data.username.size() >= 1
+        && data.username.size() <= 120
+        && isOptionalStr(data, 'displayName', 160)
+        && isOptionalStr(data, 'role', 64)
+        && data.status is string
+        && (data.status == 'online' || data.status == 'offline' || data.status == 'revoked')
+        && isOptionalStr(data, 'ip', 80)
+        && isOptionalStr(data, 'deviceType', 80)
+        && isOptionalStr(data, 'os', 80)
+        && isOptionalStr(data, 'browser', 80)
+        && isOptionalStr(data, 'deviceLabel', 160)
+        && data.loginAt is string
+        && data.loginAt.size() <= 64
+        && isOptionalStr(data, 'lastSeenAt', 64)
+        && isOptionalStr(data, 'logoutAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- /workspaces/{ownerUid} ----
     match /workspaces/{ownerUid} {
       allow get: if isValidId(ownerUid) && isOwner(ownerUid);
@@ -249,6 +299,60 @@ service cloud.firestore {
           && workspaceExists(ownerUid);
         allow update: if false;
         allow delete: if isValidId(ownerUid) && isValidId(histId) && isOwner(ownerUid) && workspaceExists(ownerUid);
+      }
+
+      // ---- /workspaces/{ownerUid}/savedPlaces/{placeId} ----
+      match /savedPlaces/{placeId} {
+        allow get: if isValidId(ownerUid) && isValidId(placeId) && isOwner(ownerUid);
+        allow list: if isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(placeId)
+          && isOwner(ownerUid)
+          && incoming().keys().hasAll(['ownerId', 'listId', 'name', 'lat', 'lng', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'listId', 'name', 'note', 'lat', 'lng', 'mapsUrl', 'source', 'createdAt', 'updatedAt'])
+          && isValidSavedPlace(incoming(), ownerUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(ownerUid);
+        allow update: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(placeId)
+          && isOwner(ownerUid)
+          && isValidSavedPlace(incoming(), ownerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['listId', 'name', 'note', 'lat', 'lng', 'mapsUrl', 'source', 'updatedAt'])
+          && workspaceExists(ownerUid);
+        allow delete: if isValidId(ownerUid) && isValidId(placeId) && isOwner(ownerUid) && workspaceExists(ownerUid);
+      }
+
+      // ---- /workspaces/{ownerUid}/activeSessions/{sessionId} ----
+      match /activeSessions/{sessionId} {
+        allow get: if isValidId(ownerUid) && isValidId(sessionId) && isOwner(ownerUid);
+        allow list: if isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(sessionId)
+          && isOwner(ownerUid)
+          && incoming().keys().hasAll(['ownerId', 'userId', 'username', 'status', 'loginAt', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'userId', 'username', 'displayName', 'role', 'status', 'ip', 'deviceType', 'os', 'browser', 'deviceLabel', 'loginAt', 'lastSeenAt', 'logoutAt', 'createdAt', 'updatedAt'])
+          && isValidActiveSession(incoming(), ownerUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(ownerUid);
+        allow update: if isSignedIn()
+          && isValidId(ownerUid)
+          && isValidId(sessionId)
+          && isOwner(ownerUid)
+          && isValidActiveSession(incoming(), ownerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'ip', 'deviceType', 'os', 'browser', 'deviceLabel', 'lastSeenAt', 'logoutAt', 'updatedAt'])
+          && workspaceExists(ownerUid);
+        allow delete: if isValidId(ownerUid) && isValidId(sessionId) && isOwner(ownerUid) && workspaceExists(ownerUid);
       }
     }
   }

@@ -43,7 +43,7 @@ function loadCoreFromIndexHtml() {
   };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(code, sandbox, { filename: 'index.html#FinTrackCore' });
-  return sandbox.FinTrackCore as Record<string, (...args: unknown[]) => any>;
+  return sandbox.FinTrackCore as Record<string, any>;
 }
 
 const C = loadCoreFromIndexHtml();
@@ -1713,3 +1713,184 @@ test('buildPdfFromJpegPages supports landscape and portrait A4 MediaBox and vaul
   const vaultHtml = C.buildEncryptedHtmlVault({ salt: 'AA==', iv: 'AA==', ciphertext: 'AA==', iterations: 1 }, 'report.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Test', 'th');
   assert.ok(vaultHtml.includes('data.isBase64?b64(data.content||""):(data.content||"")'));
 });
+
+test('resolveInitialMapView honors form pin, last_viewed, custom, default_bangkok, and 3D mode', () => {
+  const formPin = C.resolveInitialMapView(
+    { mapStartupMode: 'default_bangkok', mapViewMode: '3d' },
+    { lat: 7.9383, lng: 98.3094 },
+    { lat: 18.7883, lng: 98.9853, zoom: 14 }
+  );
+  assert.equal(formPin.source, 'form_pin');
+  assert.equal(formPin.lat, 7.9383);
+  assert.equal(formPin.tilt, 45);
+  assert.equal(formPin.viewMode, '3d');
+
+  const lastV = C.resolveInitialMapView(
+    { mapStartupMode: 'last_viewed', mapViewMode: '2d' },
+    {},
+    { lat: 7.9383, lng: 98.3094, zoom: 15 }
+  );
+  assert.equal(lastV.source, 'last_viewed');
+  assert.equal(lastV.lat, 7.9383);
+  assert.equal(lastV.zoom, 15);
+  assert.equal(lastV.tilt, 0);
+
+  const customV = C.resolveInitialMapView(
+    { mapStartupMode: 'custom', customMapStart: { lat: 18.7883, lng: 98.9853, zoom: 13 } },
+    {},
+    { lat: 7.9383, lng: 98.3094, zoom: 15 }
+  );
+  assert.equal(customV.source, 'custom');
+  assert.equal(customV.lat, 18.7883);
+  assert.equal(customV.zoom, 13);
+
+  const bkkV = C.resolveInitialMapView(
+    { mapStartupMode: 'default_bangkok' },
+    {},
+    { lat: 7.9383, lng: 98.9853, zoom: 15 }
+  );
+  assert.equal(bkkV.source, 'default_bangkok');
+  assert.equal(bkkV.lat, C.DEFAULT_BANGKOK_CENTER.lat);
+});
+
+test('parseDirectLocationInput and parseTakeoutSavedPlaces parse coords, URLs, GeoJSON, CSV, and KML', () => {
+  const c = C.parseDirectLocationInput('7.938394, 98.309400');
+  assert.equal(c.kind, 'coords');
+  assert.equal(c.lat, 7.938394);
+  assert.equal(c.lng, 98.3094);
+
+  const u = C.parseDirectLocationInput('https://www.google.com/maps/place/Phuket/@7.938394,98.309400,15z');
+  assert.equal(u.kind, 'url');
+  assert.equal(u.place, 'Phuket');
+  assert.equal(u.lat, 7.938394);
+
+  const q = C.parseDirectLocationInput('Café Amazon ป่าสัก');
+  assert.equal(q.kind, 'query');
+  assert.equal(q.place, 'Café Amazon ป่าสัก');
+
+  const geo = JSON.stringify({
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [98.3094, 7.9383] },
+      properties: { title: 'ร้านกาแฟประจำ', note: 'เปิดเช้า', google_maps_url: 'https://www.google.com/maps?q=7.9383,98.3094' }
+    }]
+  });
+  const parsedGeo = C.parseTakeoutSavedPlaces(geo, 'Saved Places.json', 'list-favorites');
+  assert.equal(parsedGeo.length, 1);
+  assert.equal(parsedGeo[0].name, 'ร้านกาแฟประจำ');
+  assert.equal(parsedGeo[0].lat, 7.9383);
+  assert.equal(parsedGeo[0].lng, 98.3094);
+
+  const csv = 'Title,Note,URL\n"Spot A","Test note","https://www.google.com/maps?q=13.7462,100.5347"';
+  const parsedCsv = C.parseTakeoutSavedPlaces(csv, 'list.csv', 'list-want');
+  assert.equal(parsedCsv.length, 1);
+  assert.equal(parsedCsv[0].name, 'Spot A');
+  assert.equal(parsedCsv[0].listId, 'list-want');
+
+  const kml = '<kml><Document><Placemark><name>KML Pin</name><description>Desc</description><Point><coordinates>100.5347,13.7462,0</coordinates></Point></Placemark></Document></kml>';
+  const parsedKml = C.parseTakeoutSavedPlaces(kml, 'mymap.kml', 'list-pkit');
+  assert.equal(parsedKml.length, 1);
+  assert.equal(parsedKml[0].name, 'KML Pin');
+  assert.equal(parsedKml[0].lat, 13.7462);
+});
+
+test('evaluatePasswordPolicy and validatePasswordReset enforce configured password rules', () => {
+  const policy = { enabled: true, minLength: 10, minUpper: 1, minLower: 1, minDigits: 2, minSymbols: 1 };
+  const weak = C.evaluatePasswordPolicy('abc1', policy);
+  assert.equal(weak.ok, false);
+  assert.ok(weak.missingKeys.includes('minLength'));
+  assert.ok(weak.missingKeys.includes('minUpper'));
+  assert.ok(weak.missingKeys.includes('minDigits'));
+  assert.ok(weak.missingKeys.includes('minSymbols'));
+
+  const strong = C.evaluatePasswordPolicy('Abcdef12!@', policy);
+  assert.equal(strong.ok, true);
+  assert.equal(strong.missingKeys.length, 0);
+
+  const badReset = C.validatePasswordReset({ targetUsername: 'alice', confirmUsername: 'alice', newPassword: 'weak', confirmPassword: 'weak' }, policy);
+  assert.equal(badReset.ok, false);
+  assert.equal(badReset.reason, 'policy_failed');
+
+  const goodReset = C.validatePasswordReset({ targetUsername: 'alice', confirmUsername: 'alice', newPassword: 'Strong12!@', confirmPassword: 'Strong12!@' }, policy);
+  assert.equal(goodReset.ok, true);
+});
+
+test('RBAC role groups enforce admin, general, viewer, custom groups, and disabled users', async () => {
+  const custom = [
+    {
+      id: 'accountant',
+      nameTh: 'บัญชี',
+      nameEn: 'Accountant',
+      color: '#0D9488',
+      tabs: ['transactions', 'analytics', 'export'],
+      perms: { createTx: true, editTx: false, deleteTx: false, exportData: true, manageUsers: false, changeOwnPassword: false }
+    }
+  ];
+  const groups = C.normalizeRoleGroups(custom);
+  assert.ok(groups.some((g: any) => g.id === 'admin'));
+  assert.ok(groups.some((g: any) => g.id === 'general'));
+  assert.ok(groups.some((g: any) => g.id === 'viewer'));
+  assert.ok(groups.some((g: any) => g.id === 'accountant'));
+
+  const generalUser = { id: 'u1', username: 'gen', role: 'general', disabled: false };
+  assert.equal(C.userHasPermission(generalUser, 'createTx', groups), true);
+  assert.equal(C.userHasPermission(generalUser, 'deleteTx', groups), true);
+  assert.equal(C.userHasPermission(generalUser, 'manageUsers', groups), false);
+  assert.equal(C.userHasPermission(generalUser, 'changeOwnPassword', groups), false);
+
+  const viewerUser = { id: 'u2', username: 'view', role: 'viewer', disabled: false };
+  assert.equal(C.userHasPermission(viewerUser, 'createTx', groups), false);
+  assert.equal(C.userHasPermission(viewerUser, 'editTx', groups), false);
+  assert.equal(C.userHasPermission(viewerUser, 'deleteTx', groups), false);
+  assert.equal(C.userHasPermission(viewerUser, 'manageUsers', groups), false);
+  assert.equal(C.userHasPermission(viewerUser, 'changeOwnPassword', groups), false);
+
+  const accUser = { id: 'u3', username: 'acc', role: 'accountant', disabled: false };
+  assert.equal(C.userCanAccessTab(accUser, 'export', groups), true);
+  assert.equal(C.userCanAccessTab(accUser, 'users', groups), false);
+  assert.equal(C.userHasPermission(accUser, 'exportData', groups), true);
+  assert.equal(C.userHasPermission(accUser, 'editTx', groups), false);
+
+  const disabledHash = await C.hashPassword('Pass1234!');
+  const loginRes = await C.diagnoseLogin([{ id: 'u4', username: 'off', role: 'general', disabled: true, salt: disabledHash.salt, passwordHash: disabledHash.hash }], 'off', 'Pass1234!');
+  assert.equal(loginRes.ok, false);
+  assert.equal(loginRes.reason, 'account_disabled');
+
+  // Legacy per-user canViewAttachments must NOT override RBAC group permissions
+  const viewerWithLegacyFlag = { id: 'u5', username: 'v2', role: 'viewer', canViewAttachments: true };
+  assert.equal(C.userHasPermission(viewerWithLegacyFlag, 'viewAttachments', groups), false);
+  const viewerWithOverride = { id: 'u6', username: 'v3', role: 'viewer', permOverrides: { viewAttachments: true } };
+  assert.equal(C.userHasPermission(viewerWithOverride, 'viewAttachments', groups), true);
+});
+
+test('parseDeviceInfo, formatCumulativeDuration, and login history tracking work accurately', () => {
+  const win = C.parseDeviceInfo('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36', 'th');
+  assert.equal(win.deviceType, 'คอมพิวเตอร์');
+  assert.equal(win.os, 'Windows');
+  assert.equal(win.browser, 'Chrome');
+
+  const ios = C.parseDeviceInfo('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1', 'th');
+  assert.equal(ios.deviceType, 'สมาร์ทโฟน');
+  assert.equal(ios.os, 'iOS');
+  assert.equal(ios.browser, 'Safari');
+
+  const durTh = C.formatCumulativeDuration(365 * 86400 + 2 * 7 * 86400 + 3 * 86400 + 4 * 3600 + 5 * 60 + 6, 'th');
+  assert.equal(durTh, '1 ปี 2 สัปดาห์ 3 วัน 4 ชม. 5 นาที 6 วินาที');
+
+  const user: any = { id: 'u1', username: 'bob', loginCount: 0, totalLoginSeconds: 0, loginHistory: [] };
+  const rec = C.appendUserLoginRecord(user, { sessionId: 's1', loginAt: '2027-01-01T00:00:00.000Z', ip: '1.2.3.4', deviceLabel: win.deviceLabel });
+  assert.equal(user.loginCount, 1);
+  assert.equal(rec.id, 's1');
+  C.closeUserLoginRecord(user, 's1', '2027-01-01T00:02:00.000Z', 120);
+  assert.equal(user.totalLoginSeconds, 120);
+  C.closeUserLoginRecord(user, 's1', '2027-01-01T00:05:00.000Z', 300);
+  assert.equal(user.totalLoginSeconds, 300); // delta-only, never double-counted
+
+  const recExplicit = C.appendUserLoginRecord(user, { id: 'lh-99', sessionId: 'dev-1', loginAt: '2027-01-02T00:00:00.000Z', ip: '', deviceLabel: ios.deviceLabel });
+  assert.equal(recExplicit.id, 'lh-99');
+  assert.equal(recExplicit.sessionId, 'dev-1');
+  C.closeUserLoginRecord(user, 'lh-99', '2027-01-02T00:01:00.000Z', 60);
+  assert.equal(user.totalLoginSeconds, 360);
+});
+
